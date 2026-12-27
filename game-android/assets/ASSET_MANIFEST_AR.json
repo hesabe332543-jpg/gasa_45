@@ -1,0 +1,44 @@
+{
+  "engine": "Godot 4.8",
+  "hero": "User-uploaded Swordsman level 1 animation sheets",
+  "npc_images": [
+    "Mage1_without_shadow.png",
+    "Mage2_without_shadow.png",
+    "Mage3_without_shadow.png",
+    "Mage4_without_shadow.png",
+    "Citizen1_Walk_without_shadow.png",
+    "Fighter2_Walk_without_shadow.png"
+  ],
+  "world_packs": {
+    "voxel-dungeon": {
+      "creatures": [
+        "goblin",
+        "slime_green",
+        "bat",
+        "ghost",
+        "skeleton",
+        "orc",
+        "knight",
+        "golem"
+      ],
+      "animations": 147,
+      "atlas_pages": 10,
+      "runtime_files": 43
+    },
+    "voxel-forest-ruins": {
+      "creatures": [
+        "moss_slime",
+        "canopy_spider",
+        "oak_treant",
+        "grove_stag",
+        "ruin_golem",
+        "grove_watcher"
+      ],
+      "animations": 87,
+      "atlas_pages": 6,
+      "runtime_files": 13
+    }
+  },
+  "world_pack_license": "CC0 1.0 Universal; see each pack LICENSE.txt",
+  "note": "Only selected runtime files are inside game-android. Full original archives remain in uploads/free-cc0-world-packs/ outside the game project."
+}
