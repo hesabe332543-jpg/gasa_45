@@ -113,6 +113,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin godot-native-adventure
+          git rebase origin/godot-native-adventure
           git add game-android/assets/world-packs uploads/free-cc0-world-packs
           git commit -m "Add free CC0 dungeon and forest ruins world packs"
           git push origin godot-native-adventure
