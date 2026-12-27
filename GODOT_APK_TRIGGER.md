@@ -5,3 +5,5 @@ Start native Android APK export.
 Retry Android APK export using the corrected Android SDK setup.
 
 Retry APK export after correcting Godot template installation.
+
+Retry Android export with ETC2 ASTC enabled.
