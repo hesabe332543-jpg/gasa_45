@@ -1,0 +1,45 @@
+name: Validate Godot Android game project
+
+on:
+  push:
+    branches:
+      - godot-native-adventure
+    paths:
+      - GODOT_VALIDATE_TRIGGER.md
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: godot-native-adventure
+
+      - name: Download Godot 4.8 headless editor
+        run: |
+          curl -L --fail --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          mkdir -p "$RUNNER_TEMP/godot"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+          "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" --version
+
+      - name: Import and parse Godot project
+        run: |
+          GODOT="$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+          "$GODOT" --headless --editor --path game-android --quit 2>&1 | tee "$RUNNER_TEMP/godot-editor.log"
+          if grep -E "SCRIPT ERROR|Parse Error|Failed loading resource|Invalid call" "$RUNNER_TEMP/godot-editor.log"; then
+            echo "Godot editor reported script or resource errors."
+            exit 1
+          fi
+
+      - name: Run the game scene headlessly
+        run: |
+          GODOT="$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+          timeout 25 "$GODOT" --headless --path game-android --quit-after 180 2>&1 | tee "$RUNNER_TEMP/godot-run.log"
+          if grep -E "SCRIPT ERROR|Parse Error|Failed loading resource|Invalid call" "$RUNNER_TEMP/godot-run.log"; then
+            echo "Godot runtime reported script or resource errors."
+            exit 1
+          fi
