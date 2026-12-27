@@ -25,8 +25,8 @@ jobs:
           with zipfile.ZipFile(archive) as z:
               infos = [i for i in z.infolist() if not i.is_dir()]
               total = sum(i.file_size for i in infos)
-              if len(infos) > 300:
-                  raise SystemExit(f"Too many files: {len(infos)}")
+              if len(infos) > 2000:
+                  raise SystemExit(f"Too many files (limit 2000): {len(infos)}")
               if total > 70 * 1024 * 1024:
                   raise SystemExit(f"Uncompressed size too large: {total} bytes")
               for info in infos:
