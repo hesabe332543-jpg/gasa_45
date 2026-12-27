@@ -22,6 +22,8 @@ jobs:
           archive = "uploads/20261227-180140/بطل .zip"
           target = "extracted/hero"
           os.makedirs(target, exist_ok=True)
+          bad = []
+          extracted = 0
           with zipfile.ZipFile(archive) as z:
               infos = [i for i in z.infolist() if not i.is_dir()]
               total = sum(i.file_size for i in infos)
@@ -33,17 +35,28 @@ jobs:
                   p = PurePosixPath(info.filename)
                   mode = info.external_attr >> 16
                   if p.is_absolute() or ".." in p.parts or stat.S_ISLNK(mode):
-                      raise SystemExit(f"Unsafe ZIP entry: {info.filename}")
+                      bad.append(f"UNSAFE: {info.filename}")
+                      continue
                   out = os.path.realpath(os.path.join(target, *p.parts))
                   if os.path.commonpath([os.path.realpath(target), out]) != os.path.realpath(target):
-                      raise SystemExit(f"Unsafe output path: {info.filename}")
+                      bad.append(f"UNSAFE: {info.filename}")
+                      continue
                   os.makedirs(os.path.dirname(out), exist_ok=True)
-                  with z.open(info) as src, open(out, "wb") as dst:
-                      while True:
-                          chunk = src.read(1024 * 1024)
-                          if not chunk: break
-                          dst.write(chunk)
-          print(f"Extracted {len(infos)} files, {total} bytes into {target}")
+                  try:
+                      with z.open(info) as src, open(out, "wb") as dst:
+                          while True:
+                              chunk = src.read(1024 * 1024)
+                              if not chunk: break
+                              dst.write(chunk)
+                      extracted += 1
+                  except (zipfile.BadZipFile, RuntimeError, OSError) as e:
+                      if os.path.exists(out): os.remove(out)
+                      bad.append(f"CORRUPT: {info.filename} ({e})")
+          with open(os.path.join(target, "EXTRACTION_REPORT.txt"), "w", encoding="utf-8") as report:
+              report.write(f"Total entries: {len(infos)}\\nExtracted: {extracted}\\nFailed: {len(bad)}\\n")
+              report.write("\\n".join(bad))
+          print(f"Extracted {extracted}/{len(infos)} files, {total} uncompressed bytes; failed={len(bad)}")
+          for item in bad: print(item)
           PY
       - name: Commit extracted files
         run: |
