@@ -1,0 +1,847 @@
+extends Node2D
+
+const PLAYER_SCENE = preload("res://scenes/player.tscn")
+const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
+const MAP_WIDTH := 48
+const MAP_HEIGHT := 32
+const TILE_SIZE := 32
+
+var rng := RandomNumberGenerator.new()
+var world_root: Node2D
+var player: AdventurePlayer
+var enemies: Array[AdventureEnemy] = []
+var current_area := "forest"
+var portal_position := Vector2(1390, 820)
+var enemies_defeated := 0
+var quest_goal := 5
+var has_save := false
+var is_game_started := false
+
+var gold := 120
+var level := 1
+var experience := 0
+var skill_points := 2
+var health_potions := 2
+var mana_potions := 1
+var bonus_attack := 0
+var bonus_armor := 0
+var unlocked_skills: Array[String] = ["fireball"]
+var sound_enabled := true
+
+var fireball_cooldown := 0.0
+var heal_cooldown := 0.0
+var dash_cooldown := 0.0
+
+var canvas: CanvasLayer
+var hud_root: Control
+var hp_label: Label
+var mana_label: Label
+var gold_label: Label
+var level_label: Label
+var quest_label: Label
+var portal_button: Button
+var stick_control: PanelContainer
+var modal_root: Control
+
+func _ready() -> void:
+	rng.randomize()
+	_load_game()
+	_build_user_interface()
+	_build_area(current_area, true)
+	_update_hud()
+	_show_panel("home")
+
+func _process(delta: float) -> void:
+	fireball_cooldown = maxf(0.0, fireball_cooldown - delta)
+	heal_cooldown = maxf(0.0, heal_cooldown - delta)
+	dash_cooldown = maxf(0.0, dash_cooldown - delta)
+	if player == null or not is_instance_valid(player):
+		return
+	var near_portal := current_area == "forest" and player.global_position.distance_to(portal_position) < 96.0
+	portal_button.visible = near_portal and enemies_defeated >= quest_goal and modal_root == null
+	if current_area == "forest" and enemies_defeated >= quest_goal and not near_portal:
+		quest_label.text = "أُزيل الحراس! اتجه إلى بوابة الأطلال"
+	elif current_area == "forest":
+		quest_label.text = "مهمة الغابة: اهزم الحراس %d / %d" % [mini(enemies_defeated, quest_goal), quest_goal]
+	elif current_area == "dungeon":
+		quest_label.text = "زنزانة الحجر: اهزم الحراس وافتح طريق الزعيم"
+	_update_hud()
+
+func _build_area(area_name: String, reset_player: bool) -> void:
+	current_area = area_name
+	if world_root != null and is_instance_valid(world_root):
+		world_root.queue_free()
+		world_root = null
+	enemies.clear()
+
+	world_root = Node2D.new()
+	world_root.name = "World_" + area_name
+	add_child(world_root)
+
+	var pack_name := "voxel-forest-ruins" if area_name == "forest" else "voxel-dungeon"
+	var tile_set := _make_tile_set(pack_name)
+	var floor_layer := TileMapLayer.new()
+	floor_layer.name = "Ground"
+	floor_layer.tile_set = tile_set
+	floor_layer.z_index = 0
+	world_root.add_child(floor_layer)
+
+	var wall_layer := TileMapLayer.new()
+	wall_layer.name = "Walls"
+	wall_layer.tile_set = tile_set
+	wall_layer.z_index = 2
+	world_root.add_child(wall_layer)
+
+	_paint_map(floor_layer, wall_layer, area_name)
+	_add_world_collisions(area_name)
+
+	if reset_player or player == null or not is_instance_valid(player):
+		player = PLAYER_SCENE.instantiate() as AdventurePlayer
+		world_root.add_child(player)
+		player.attack_started.connect(_on_player_attack)
+		player.health_changed.connect(_update_hud)
+		player.mana_changed.connect(_update_hud)
+		player.player_died.connect(_on_player_died)
+		player.position = Vector2(250, 790) if area_name == "forest" else Vector2(180, 790)
+		_apply_player_stats()
+	else:
+		world_root.add_child(player)
+		player.position = Vector2(180, 790)
+
+	if area_name == "forest":
+		_add_village_characters()
+		_spawn_enemy("moss_slime", "voxel-forest-ruins", Vector2(600, 600), 1)
+		_spawn_enemy("canopy_spider", "voxel-forest-ruins", Vector2(825, 475), 1)
+		_spawn_enemy("oak_treant", "voxel-forest-ruins", Vector2(1080, 630), 1)
+		_spawn_enemy("grove_stag", "voxel-forest-ruins", Vector2(1220, 410), 1)
+		_spawn_enemy("canopy_spider", "voxel-forest-ruins", Vector2(940, 830), 1)
+		portal_position = Vector2(1390, 820)
+		_add_portal_marker(portal_position, "بوابة الزنزانة")
+	else:
+		_add_dungeon_props()
+		_spawn_enemy("goblin", "voxel-dungeon", Vector2(550, 610), 2)
+		_spawn_enemy("slime_green", "voxel-dungeon", Vector2(760, 430), 2)
+		_spawn_enemy("ghost", "voxel-dungeon", Vector2(940, 700), 2)
+		_spawn_enemy("skeleton", "voxel-dungeon", Vector2(1120, 470), 2)
+		_spawn_enemy("golem", "voxel-dungeon", Vector2(1370, 670), 3, true)
+		_add_portal_marker(Vector2(150, 790), "العودة")
+	world_root.process_mode = Node.PROCESS_MODE_INHERIT
+	_update_hud()
+
+func _make_tile_set(pack_name: String) -> TileSet:
+	var tile_set := TileSet.new()
+	tile_set.tile_size = Vector2i(TILE_SIZE, TILE_SIZE)
+	var source := TileSetAtlasSource.new()
+	var tileset_path := "res://assets/world-packs/" + pack_name + "/environment/tileset.png"
+	source.texture = load(tileset_path)
+	source.texture_region_size = Vector2i(TILE_SIZE, TILE_SIZE)
+	for y in range(89):
+		for x in range(16):
+			source.create_tile(Vector2i(x, y))
+	tile_set.add_source(source, 0)
+	return tile_set
+
+func _set_tile(layer: TileMapLayer, x: int, y: int, tile_id: int) -> void:
+	var atlas_x := tile_id % 16
+	var atlas_y := int(tile_id / 16)
+	layer.set_cell(Vector2i(x, y), 0, Vector2i(atlas_x, atlas_y))
+
+func _paint_map(floor_layer: TileMapLayer, wall_layer: TileMapLayer, area_name: String) -> void:
+	for y in range(MAP_HEIGHT):
+		for x in range(MAP_WIDTH):
+			var floor_id := rng.randi_range(16, 31)
+			var path_center := 5 + int(float(y) * 0.78)
+			if abs(x - path_center) <= 1 or (y > 21 and x < 15):
+				floor_id = rng.randi_range(0, 15)
+			if area_name == "dungeon":
+				floor_id = rng.randi_range(0, 15) if rng.randf() < 0.68 else rng.randi_range(16, 31)
+			_set_tile(floor_layer, x, y, floor_id)
+
+	# A small pond and mossy pools give the outdoor area visual variation.
+	if area_name == "forest":
+		for y in range(7, 10):
+			for x in range(24, 29):
+				_set_tile(floor_layer, x, y, 89 + rng.randi_range(0, 3))
+	else:
+		for y in range(18, 21):
+			for x in range(22, 26):
+				_set_tile(floor_layer, x, y, 280 + rng.randi_range(0, 3))
+
+	# Outer ruined wall.
+	for x in range(MAP_WIDTH):
+		_set_tile(wall_layer, x, 0, 48)
+		_set_tile(wall_layer, x, 1, 32)
+		_set_tile(wall_layer, x, MAP_HEIGHT - 1, 48)
+		_set_tile(wall_layer, x, MAP_HEIGHT - 2, 37)
+	for y in range(1, MAP_HEIGHT - 1):
+		_set_tile(wall_layer, 0, y, 57)
+		_set_tile(wall_layer, 1, y, 34)
+		_set_tile(wall_layer, MAP_WIDTH - 1, y, 57)
+		_set_tile(wall_layer, MAP_WIDTH - 2, y, 39)
+
+	# Broken inner walls create lanes and small combat arenas.
+	for x in range(14, 21):
+		if x not in [16, 17]:
+			_set_tile(wall_layer, x, 12, 48)
+	for y in range(12, 19):
+		if y not in [15, 16]:
+			_set_tile(wall_layer, 21, y, 57)
+	for x in range(29, 37):
+		if x not in [33]:
+			_set_tile(wall_layer, x, 22, 48)
+	for y in range(5, 11):
+		_set_tile(wall_layer, 36, y, 57)
+
+	# Broken top stones, old pillars and a few traps.
+	for point in [Vector2i(9, 8), Vector2i(10, 8), Vector2i(31, 8), Vector2i(32, 8), Vector2i(13, 25), Vector2i(14, 25)]:
+		_set_tile(wall_layer, point.x, point.y, 35)
+	for point in [Vector2i(26, 16), Vector2i(27, 16), Vector2i(28, 16)]:
+		_set_tile(wall_layer, point.x, point.y, 704)
+
+func _add_world_collisions(area_name: String) -> void:
+	_add_solid_rect(Vector2(MAP_WIDTH * TILE_SIZE * 0.5, 36), Vector2(MAP_WIDTH * TILE_SIZE, 64))
+	_add_solid_rect(Vector2(MAP_WIDTH * TILE_SIZE * 0.5, MAP_HEIGHT * TILE_SIZE - 36), Vector2(MAP_WIDTH * TILE_SIZE, 64))
+	_add_solid_rect(Vector2(36, MAP_HEIGHT * TILE_SIZE * 0.5), Vector2(64, MAP_HEIGHT * TILE_SIZE))
+	_add_solid_rect(Vector2(MAP_WIDTH * TILE_SIZE - 36, MAP_HEIGHT * TILE_SIZE * 0.5), Vector2(64, MAP_HEIGHT * TILE_SIZE))
+	_add_solid_rect(Vector2(21 * TILE_SIZE, 13 * TILE_SIZE), Vector2(32, 7 * TILE_SIZE))
+	_add_solid_rect(Vector2(25 * TILE_SIZE, 22 * TILE_SIZE), Vector2(8 * TILE_SIZE, 32))
+	_add_solid_rect(Vector2(36 * TILE_SIZE, 8 * TILE_SIZE), Vector2(32, 6 * TILE_SIZE))
+	if area_name == "forest":
+		_add_solid_rect(Vector2(26.5 * TILE_SIZE, 8.5 * TILE_SIZE), Vector2(5 * TILE_SIZE, 3 * TILE_SIZE))
+	else:
+		_add_solid_rect(Vector2(23.5 * TILE_SIZE, 19.5 * TILE_SIZE), Vector2(4 * TILE_SIZE, 3 * TILE_SIZE))
+
+func _add_solid_rect(center: Vector2, size: Vector2) -> void:
+	var body := StaticBody2D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = center
+	var shape := CollisionShape2D.new()
+	var rectangle := RectangleShape2D.new()
+	rectangle.size = size
+	shape.shape = rectangle
+	body.add_child(shape)
+	world_root.add_child(body)
+
+func _add_village_characters() -> void:
+	_add_npc("Mage1_without_shadow.png", Vector2(330, 640), "التاجر الحكيم", Vector2(64, 52), 1.25)
+	_add_npc("Mage2_without_shadow.png", Vector2(430, 590), "معلمة السحر", Vector2(64, 52), 1.25)
+	_add_npc("Mage3_without_shadow.png", Vector2(500, 670), "حارسة الشفاء", Vector2(64, 52), 1.25)
+	_add_npc("Mage4_without_shadow.png", Vector2(590, 560), "دليل الأطلال", Vector2(64, 52), 1.25)
+	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(245, 560), "حارس القرية", Vector2(32, 32), 1.5)
+	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(430, 770), "أحد أهل القرية", Vector2(32, 32), 1.5)
+
+func _add_npc(file_name: String, world_position: Vector2, title: String, cell_size: Vector2, scale_value: float) -> void:
+	var path := "res://assets/npcs/" + file_name
+	if not ResourceLoader.exists(path):
+		return
+	var texture: Texture2D = load(path)
+	var atlas := AtlasTexture.new()
+	atlas.atlas = texture
+	atlas.region = Rect2(0, 0, cell_size.x, cell_size.y)
+	var actor := Sprite2D.new()
+	actor.texture = atlas
+	actor.position = world_position
+	actor.scale = Vector2.ONE * scale_value
+	actor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	actor.z_index = 3
+	world_root.add_child(actor)
+	var label := Label.new()
+	label.text = title
+	label.position = world_position + Vector2(-78, -60)
+	label.size = Vector2(156, 26)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.67))
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	label.add_theme_constant_override("shadow_offset_x", 1)
+	label.add_theme_constant_override("shadow_offset_y", 2)
+	world_root.add_child(label)
+
+func _add_dungeon_props() -> void:
+	_add_npc("Mage4_without_shadow.png", Vector2(250, 600), "روح الدليل", Vector2(64, 52), 1.2)
+
+func _add_portal_marker(world_position: Vector2, title: String) -> void:
+	var marker := Node2D.new()
+	marker.position = world_position
+	marker.z_index = 4
+	world_root.add_child(marker)
+	var ring := Polygon2D.new()
+	var points := PackedVector2Array()
+	for i in range(32):
+		var angle := TAU * float(i) / 32.0
+		points.append(Vector2(cos(angle), sin(angle)) * 27.0)
+	ring.polygon = points
+	ring.color = Color(0.24, 0.83, 0.72, 0.42)
+	marker.add_child(ring)
+	var inner := Polygon2D.new()
+	var inner_points := PackedVector2Array()
+	for i in range(32):
+		var angle := TAU * float(i) / 32.0
+		inner_points.append(Vector2(cos(angle), sin(angle)) * 17.0)
+	inner.polygon = inner_points
+	inner.color = Color(0.06, 0.11, 0.12, 0.85)
+	marker.add_child(inner)
+	var label := Label.new()
+	label.text = title
+	label.position = Vector2(-90, -55)
+	label.size = Vector2(180, 24)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_color_override("font_color", Color(0.63, 1.0, 0.87))
+	marker.add_child(label)
+
+func _spawn_enemy(creature_id: String, pack_id: String, world_position: Vector2, enemy_level: int, boss: bool = false) -> void:
+	var enemy := ENEMY_SCRIPT.new() as AdventureEnemy
+	world_root.add_child(enemy)
+	enemy.position = world_position
+	enemy.configure(creature_id, pack_id, player, enemy_level, boss)
+	enemy.defeated.connect(_on_enemy_defeated)
+	enemies.append(enemy)
+
+func _on_enemy_defeated(gold_reward: int, xp_reward: int) -> void:
+	gold += gold_reward
+	experience += xp_reward
+	enemies_defeated += 1
+	_check_level_up()
+	_save_game()
+	_update_hud()
+	if current_area == "dungeon" and enemies_defeated >= 10:
+		_show_panel("victory")
+
+func _check_level_up() -> void:
+	var threshold := 45 + level * 35
+	while experience >= threshold:
+		experience -= threshold
+		level += 1
+		skill_points += 1
+		bonus_attack += 2
+		bonus_armor += 1
+		if player != null and is_instance_valid(player):
+			player.max_health += 8
+			player.max_mana += 5
+			player.restore_health(8)
+			player.restore_mana(5)
+		threshold = 45 + level * 35
+
+func _on_player_attack() -> void:
+	if player == null:
+		return
+	var direction := Vector2.DOWN
+	match player.facing:
+		"up": direction = Vector2.UP
+		"left": direction = Vector2.LEFT
+		"right": direction = Vector2.RIGHT
+	for enemy in enemies:
+		if enemy == null or not is_instance_valid(enemy) or enemy.is_dead:
+			continue
+		var offset: Vector2 = enemy.global_position - player.global_position
+		if offset.length() <= 92.0 and (offset.normalized().dot(direction) > -0.15):
+			enemy.take_damage(player.attack_power + bonus_attack)
+			break
+
+func _on_player_died() -> void:
+	_save_game()
+	_show_panel("defeat")
+
+func _apply_player_stats() -> void:
+	player.attack_power = 12 + bonus_attack
+	player.armor = bonus_armor
+	player.max_health = 100 + (level - 1) * 8
+	player.max_mana = 60 + (level - 1) * 5
+	player.health = mini(player.max_health, player.health if player.health > 0 else player.max_health)
+	player.mana = mini(player.max_mana, player.mana if player.mana > 0 else player.max_mana)
+
+func _build_user_interface() -> void:
+	canvas = CanvasLayer.new()
+	canvas.layer = 10
+	add_child(canvas)
+	hud_root = Control.new()
+	hud_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud_root.mouse_filter = Control.MOUSE_FILTER_PASS
+	canvas.add_child(hud_root)
+
+	var top := PanelContainer.new()
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 12
+	top.offset_top = 10
+	top.offset_right = -12
+	top.offset_bottom = 68
+	top.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.11, 0.10, 0.90), Color(0.55, 0.67, 0.48, 0.75)))
+	hud_root.add_child(top)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	top.add_child(row)
+	level_label = _make_label("المستوى 1", 16, Color(1.0, 0.86, 0.57))
+	row.add_child(level_label)
+	hp_label = _make_label("❤️ 100/100", 15, Color(1.0, 0.78, 0.72))
+	row.add_child(hp_label)
+	mana_label = _make_label("✦ 60/60", 15, Color(0.66, 0.82, 1.0))
+	row.add_child(mana_label)
+	gold_label = _make_label("◈ 120", 15, Color(1.0, 0.86, 0.46))
+	row.add_child(gold_label)
+	quest_label = _make_label("مهمة الغابة", 13, Color(0.84, 0.93, 0.79))
+	quest_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(quest_label)
+	_add_ui_button(row, "المتجر", Callable(self, "_show_shop"), Vector2(84, 42))
+	_add_ui_button(row, "المهارات", Callable(self, "_show_skills"), Vector2(84, 42))
+	_add_ui_button(row, "الحقيبة", Callable(self, "_show_inventory"), Vector2(78, 42))
+	_add_ui_button(row, "Ⅱ", Callable(self, "_show_settings"), Vector2(48, 42))
+
+	# Left touch joystick; keyboard arrows/WASD also work.
+	stick_control = PanelContainer.new()
+	stick_control.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	stick_control.offset_left = 18
+	stick_control.offset_top = -158
+	stick_control.offset_right = 166
+	stick_control.offset_bottom = -14
+	stick_control.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.13, 0.11, 0.60), Color(0.73, 0.81, 0.59, 0.65)))
+	stick_control.gui_input.connect(_on_stick_input)
+	hud_root.add_child(stick_control)
+	var stick_label := Label.new()
+	stick_label.text = "اسحب للتحرك\n▲\n◀   ●   ▶\n▼"
+	stick_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stick_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	stick_label.add_theme_font_size_override("font_size", 18)
+	stick_label.add_theme_color_override("font_color", Color(0.92, 0.91, 0.79, 0.92))
+	stick_control.add_child(stick_label)
+
+	var actions := HBoxContainer.new()
+	actions.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	actions.offset_left = -355
+	actions.offset_top = -92
+	actions.offset_right = -12
+	actions.offset_bottom = -12
+	actions.add_theme_constant_override("separation", 8)
+	hud_root.add_child(actions)
+	_add_ui_button(actions, "اندفاع", Callable(self, "_cast_dash"), Vector2(76, 68))
+	_add_ui_button(actions, "شفاء", Callable(self, "_cast_heal"), Vector2(76, 68))
+	_add_ui_button(actions, "نار", Callable(self, "_cast_fireball"), Vector2(76, 68))
+	_add_ui_button(actions, "⚔ هجوم", Callable(self, "_attack_button"), Vector2(94, 68))
+
+	portal_button = _add_ui_button(hud_root, "ادخل بوابة الزنزانة", Callable(self, "_enter_portal"), Vector2(220, 54))
+	portal_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	portal_button.offset_left = -110
+	portal_button.offset_right = 110
+	portal_button.offset_top = -72
+	portal_button.offset_bottom = -18
+	portal_button.visible = false
+
+func _on_stick_input(event: InputEvent) -> void:
+	if player == null or modal_root != null:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_set_stick_direction(event.position)
+		else:
+			player.virtual_direction = Vector2.ZERO
+	elif event is InputEventScreenDrag:
+		_set_stick_direction(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_set_stick_direction(event.position)
+		else:
+			player.virtual_direction = Vector2.ZERO
+	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_set_stick_direction(event.position)
+
+func _set_stick_direction(local_position: Vector2) -> void:
+	var center := stick_control.size * 0.5
+	player.virtual_direction = ((local_position - center) / 52.0).limit_length(1.0)
+
+func _panel_style(background: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = background
+	style.border_color = border
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 7
+	style.content_margin_bottom = 7
+	return style
+
+func _make_label(text_value: String, size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text_value
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return label
+
+func _add_ui_button(parent: Node, text_value: String, callback: Callable, button_size: Vector2) -> Button:
+	var button := Button.new()
+	button.text = text_value
+	button.custom_minimum_size = button_size
+	button.add_theme_font_size_override("font_size", 15)
+	button.add_theme_color_override("font_color", Color(0.98, 0.94, 0.82))
+	button.add_theme_stylebox_override("normal", _panel_style(Color(0.18, 0.29, 0.22, 0.96), Color(0.67, 0.72, 0.48)))
+	button.add_theme_stylebox_override("hover", _panel_style(Color(0.28, 0.41, 0.29, 0.98), Color(0.87, 0.76, 0.48)))
+	button.add_theme_stylebox_override("pressed", _panel_style(Color(0.38, 0.31, 0.19, 0.98), Color(0.92, 0.75, 0.43)))
+	button.pressed.connect(callback)
+	parent.add_child(button)
+	return button
+
+func _show_panel(kind: String) -> void:
+	if modal_root != null and is_instance_valid(modal_root):
+		modal_root.queue_free()
+	modal_root = Control.new()
+	modal_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	canvas.add_child(modal_root)
+	if world_root != null:
+		world_root.process_mode = Node.PROCESS_MODE_DISABLED
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.01, 0.03, 0.025, 0.78)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal_root.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal_root.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(420, 390)
+	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.12, 0.19, 0.15, 0.99), Color(0.78, 0.65, 0.38)))
+	center.add_child(panel)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 9)
+	panel.add_child(body)
+
+	var title_text := "حكاية الوادي"
+	match kind:
+		"home": title_text = "حكاية الوادي"
+		"shop": title_text = "متجر التاجر"
+		"skills": title_text = "مدرسة المهارات"
+		"inventory": title_text = "الحقيبة والمخزون"
+		"settings": title_text = "الإعدادات والحفظ"
+		"character": title_text = "شخصيات القرية"
+		"quest": title_text = "دفتر المهام"
+		"defeat": title_text = "سقط البطل"
+		"victory": title_text = "انتصرت في الأطلال!"
+	body.add_child(_make_label(title_text, 25, Color(1.0, 0.84, 0.52)))
+	var sub := _make_label(_panel_subtitle(kind), 13, Color(0.78, 0.85, 0.76))
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(sub)
+	var line := HSeparator.new()
+	body.add_child(line)
+
+	match kind:
+		"home":
+			_add_ui_button(body, "ابدأ مغامرة جديدة", Callable(self, "_new_game"), Vector2(0, 48))
+			var continue_button := _add_ui_button(body, "متابعة الرحلة المحفوظة", Callable(self, "_continue_game"), Vector2(0, 44))
+			continue_button.disabled = not has_save
+			_add_ui_button(body, "المتجر والمهارات", Callable(self, "_show_shop"), Vector2(0, 44))
+			_add_ui_button(body, "شخصيات العالم", Callable(self, "_show_characters"), Vector2(0, 44))
+			_add_ui_button(body, "الإعدادات", Callable(self, "_show_settings"), Vector2(0, 44))
+		"shop":
+			body.add_child(_make_label("ذهبك الحالي: %d ◈" % gold, 17, Color(1.0, 0.86, 0.48)))
+			_add_ui_button(body, "جرعة صحة +45  —  25 ذهب", func(): _buy_item("health"), Vector2(0, 42))
+			_add_ui_button(body, "جرعة مانا +30  —  20 ذهب", func(): _buy_item("mana"), Vector2(0, 42))
+			_add_ui_button(body, "تقوية السيف +3 ضرر  —  70 ذهب", func(): _buy_item("sword"), Vector2(0, 42))
+			_add_ui_button(body, "تقوية الدرع +2  —  60 ذهب", func(): _buy_item("armor"), Vector2(0, 42))
+			_add_ui_button(body, "تعلم مهارة جديدة", Callable(self, "_show_skills"), Vector2(0, 42))
+		"skills":
+			body.add_child(_make_label("نقاط المهارة: %d" % skill_points, 17, Color(0.78, 0.9, 1.0)))
+			_add_skill_button(body, "fireball", "كرة النار", "تطلق ضربة سحرية بعيدة", 1, 0)
+			_add_skill_button(body, "heal", "الشفاء", "تعيد 45 نقطة صحة", 2, 1)
+			_add_skill_button(body, "dash", "الاندفاع", "سرعة مضاعفة لمدة قصيرة", 3, 1)
+			_add_ui_button(body, "تحسين المهارات", Callable(self, "_show_skills"), Vector2(0, 38))
+		"inventory":
+			body.add_child(_make_label("جرعات الصحة: %d" % health_potions, 16, Color(1.0, 0.75, 0.68)))
+			_add_ui_button(body, "استخدم جرعة صحة", Callable(self, "_use_health_potion"), Vector2(0, 42))
+			body.add_child(_make_label("جرعات المانا: %d" % mana_potions, 16, Color(0.68, 0.82, 1.0)))
+			_add_ui_button(body, "استخدم جرعة مانا", Callable(self, "_use_mana_potion"), Vector2(0, 42))
+			_add_ui_button(body, "معلومات البطل", Callable(self, "_show_characters"), Vector2(0, 42))
+		"settings":
+			_add_ui_button(body, "حفظ التقدم الآن", Callable(self, "_save_game"), Vector2(0, 46))
+			_add_ui_button(body, "الصوت: " + ("مفعّل" if sound_enabled else "مغلق"), Callable(self, "_toggle_sound"), Vector2(0, 42))
+			_add_ui_button(body, "المهام", Callable(self, "_show_quest"), Vector2(0, 42))
+			_add_ui_button(body, "العودة إلى القائمة الرئيسية", Callable(self, "_show_home"), Vector2(0, 42))
+		"character":
+			body.add_child(_make_label("البطل: فارس السيف — المستوى %d" % level, 17, Color(1.0, 0.86, 0.54)))
+			body.add_child(_make_label("قوة السيف: %d" % (12 + bonus_attack), 15, Color(0.92, 0.92, 0.84)))
+			body.add_child(_make_label("الدفاع: %d" % bonus_armor, 15, Color(0.92, 0.92, 0.84)))
+			body.add_child(_make_label("الحياة القصوى: %d" % (100 + (level - 1) * 8), 15, Color(1.0, 0.75, 0.68)))
+			body.add_child(_make_label("السحرة الأربعة الذين رفعتهم يعيشون في القرية ويساعدونك.", 14, Color(0.75, 0.9, 0.77)))
+			_add_ui_button(body, "افتح المهارات", Callable(self, "_show_skills"), Vector2(0, 42))
+		"quest":
+			body.add_child(_make_label("الغابة: اهزم %d حراس" % quest_goal, 16, Color(0.84, 0.95, 0.78)))
+			body.add_child(_make_label("المكافأة: ذهب وخبرة ونقطة مهارة.", 14, Color(0.97, 0.84, 0.59)))
+			body.add_child(_make_label("بعدها تفتح بوابة الزنزانة، وفي عمقها حارس حجري.", 14, Color(0.77, 0.85, 0.92)))
+			_add_ui_button(body, "المتابعة", Callable(self, "_close_panel"), Vector2(0, 44))
+		"defeat":
+			body.add_child(_make_label("يمكنك الرجوع إلى القرية والمحاولة مرة أخرى. تقدمك محفوظ عند آخر حفظ.", 16, Color(0.92, 0.84, 0.75)))
+			_add_ui_button(body, "العودة للقرية", Callable(self, "_new_game"), Vector2(0, 44))
+			_add_ui_button(body, "القائمة الرئيسية", Callable(self, "_show_home"), Vector2(0, 44))
+		"victory":
+			body.add_child(_make_label("هزمت حارس الأطلال! حصلت على مكافأة الزعيم.", 16, Color(0.94, 0.85, 0.57)))
+			_add_ui_button(body, "العودة إلى الغابة", Callable(self, "_return_to_forest"), Vector2(0, 44))
+			_add_ui_button(body, "احفظ الفوز", Callable(self, "_save_game"), Vector2(0, 44))
+
+	if kind not in ["home", "defeat", "victory"]:
+		_add_ui_button(body, "إغلاق", Callable(self, "_close_panel"), Vector2(0, 40))
+
+func _panel_subtitle(kind: String) -> String:
+	match kind:
+		"home": return "استكشف الغابة، قاتل الوحوش، اجمع الذهب، وطوّر فارس السيف."
+		"shop": return "اشتر جرعات ومعدات أفضل من التاجر الموجود في القرية."
+		"skills": return "افتح المهارات باستخدام نقاط التطور التي تكسبها عند رفع المستوى."
+		"inventory": return "استخدم الجرعات أثناء الرحلة لاستعادة الصحة والمانا."
+		"settings": return "احفظ تقدمك وأوقف الأصوات أو أعد إلى القائمة."
+		"character": return "السحرة الأربعة والمقاتل والمواطن من صورك موجودون في القرية."
+		"quest": return "أنجز مهام المنطقة حتى تفتح الطريق إلى الزعيم."
+		"defeat": return "انتهت هذه المحاولة."
+		"victory": return "أحسنت! هذه أول معركة زعيم في الوادي."
+	return ""
+
+func _add_skill_button(parent: VBoxContainer, skill_id: String, title: String, description: String, required_level: int, point_cost: int) -> void:
+	var learned := unlocked_skills.has(skill_id)
+	var can_learn := level >= required_level and skill_points >= point_cost and not learned
+	var suffix := " — متاحة" if learned else (" — افتحها (%d نقطة)" % point_cost if can_learn else " — تتطلب مستوى %d" % required_level)
+	var button := _add_ui_button(parent, title + suffix, func(): _learn_skill(skill_id, required_level, point_cost), Vector2(0, 42))
+	button.disabled = learned or not can_learn
+	var detail := _make_label(description, 12, Color(0.75, 0.83, 0.78))
+	parent.add_child(detail)
+
+func _new_game() -> void:
+	gold = 120
+	level = 1
+	experience = 0
+	skill_points = 2
+	health_potions = 2
+	mana_potions = 1
+	bonus_attack = 0
+	bonus_armor = 0
+	unlocked_skills = ["fireball"]
+	enemies_defeated = 0
+	_build_area("forest", true)
+	_close_panel()
+	is_game_started = true
+	_save_game()
+
+func _continue_game() -> void:
+	_load_game()
+	_build_area(current_area, true)
+	_close_panel()
+	is_game_started = true
+
+func _enter_portal() -> void:
+	if current_area != "forest" or enemies_defeated < quest_goal:
+		return
+	enemies_defeated = 0
+	_build_area("dungeon", false)
+	_close_panel()
+	_save_game()
+
+func _return_to_forest() -> void:
+	enemies_defeated = 0
+	_build_area("forest", false)
+	_close_panel()
+	_save_game()
+
+func _attack_button() -> void:
+	if player != null:
+		player.try_attack()
+
+func _cast_fireball() -> void:
+	if player == null or not unlocked_skills.has("fireball") or fireball_cooldown > 0.0:
+		return
+	if not player.spend_mana(14):
+		_show_toast("لا توجد مانا كافية")
+		return
+	fireball_cooldown = 3.5
+	var target_enemy: AdventureEnemy = null
+	var best_distance := 330.0
+	for enemy in enemies:
+		if enemy == null or not is_instance_valid(enemy) or enemy.is_dead:
+			continue
+		var distance: float = player.global_position.distance_to(enemy.global_position)
+		if distance < best_distance:
+			best_distance = distance
+			target_enemy = enemy
+	if target_enemy != null:
+		target_enemy.take_damage(24 + bonus_attack * 2)
+		_show_toast("كرة نار! أصابت العدو")
+	else:
+		_show_toast("لا يوجد عدو قريب")
+
+func _cast_heal() -> void:
+	if player == null or not unlocked_skills.has("heal") or heal_cooldown > 0.0:
+		return
+	if not player.spend_mana(22):
+		_show_toast("لا توجد مانا كافية")
+		return
+	heal_cooldown = 8.0
+	player.restore_health(45)
+	_show_toast("استعدت 45 نقطة صحة")
+
+func _cast_dash() -> void:
+	if player == null or not unlocked_skills.has("dash") or dash_cooldown > 0.0:
+		return
+	if not player.spend_mana(8):
+		_show_toast("لا توجد مانا كافية")
+		return
+	dash_cooldown = 5.0
+	player.boost_speed(1.35)
+	_show_toast("اندفاع سريع!")
+
+func _learn_skill(skill_id: String, required_level: int, point_cost: int) -> void:
+	if unlocked_skills.has(skill_id) or level < required_level or skill_points < point_cost:
+		return
+	skill_points -= point_cost
+	unlocked_skills.append(skill_id)
+	_save_game()
+	_show_panel("skills")
+
+func _buy_item(item_id: String) -> void:
+	var cost := 0
+	match item_id:
+		"health": cost = 25
+		"mana": cost = 20
+		"sword": cost = 70
+		"armor": cost = 60
+	if gold < cost:
+		_show_toast("ذهبك لا يكفي")
+		return
+	gold -= cost
+	match item_id:
+		"health": health_potions += 1
+		"mana": mana_potions += 1
+		"sword": bonus_attack += 3
+		"armor": bonus_armor += 2
+	_apply_player_stats()
+	_save_game()
+	_update_hud()
+	_show_panel("shop")
+
+func _use_health_potion() -> void:
+	if health_potions <= 0 or player == null:
+		_show_toast("لا توجد جرعة صحة")
+		return
+	health_potions -= 1
+	player.restore_health(55)
+	_save_game()
+	_show_panel("inventory")
+
+func _use_mana_potion() -> void:
+	if mana_potions <= 0 or player == null:
+		_show_toast("لا توجد جرعة مانا")
+		return
+	mana_potions -= 1
+	player.restore_mana(35)
+	_save_game()
+	_show_panel("inventory")
+
+func _show_shop() -> void:
+	_show_panel("shop")
+
+func _show_skills() -> void:
+	_show_panel("skills")
+
+func _show_inventory() -> void:
+	_show_panel("inventory")
+
+func _show_settings() -> void:
+	_show_panel("settings")
+
+func _show_characters() -> void:
+	_show_panel("character")
+
+func _show_quest() -> void:
+	_show_panel("quest")
+
+func _show_home() -> void:
+	_show_panel("home")
+
+func _close_panel() -> void:
+	if modal_root != null and is_instance_valid(modal_root):
+		modal_root.queue_free()
+	modal_root = null
+	if world_root != null and is_instance_valid(world_root):
+		world_root.process_mode = Node.PROCESS_MODE_INHERIT
+	if player != null:
+		player.virtual_direction = Vector2.ZERO
+
+func _toggle_sound() -> void:
+	sound_enabled = not sound_enabled
+	_save_game()
+	_show_panel("settings")
+
+func _show_toast(message: String) -> void:
+	if quest_label != null:
+		quest_label.text = message
+
+func _update_hud() -> void:
+	if hp_label == null or player == null or not is_instance_valid(player):
+		return
+	hp_label.text = "❤️ %d/%d" % [player.health, player.max_health]
+	mana_label.text = "✦ %d/%d" % [player.mana, player.max_mana]
+	gold_label.text = "◈ %d" % gold
+	level_label.text = "المستوى %d  •  XP %d" % [level, experience]
+
+func _save_game() -> void:
+	var player_position := Vector2(250, 790)
+	var hp := 100
+	var mana := 60
+	if player != null and is_instance_valid(player):
+		player_position = player.position
+		hp = player.health
+		mana = player.mana
+	var data := {
+		"gold": gold,
+		"level": level,
+		"experience": experience,
+		"skill_points": skill_points,
+		"health_potions": health_potions,
+		"mana_potions": mana_potions,
+		"bonus_attack": bonus_attack,
+		"bonus_armor": bonus_armor,
+		"unlocked_skills": unlocked_skills,
+		"current_area": current_area,
+		"enemies_defeated": enemies_defeated,
+		"health": hp,
+		"mana": mana,
+		"player_x": player_position.x,
+		"player_y": player_position.y,
+		"sound_enabled": sound_enabled
+	}
+	var file := FileAccess.open("user://savegame.json", FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(data))
+		has_save = true
+		_show_toast("تم حفظ تقدمك")
+	_update_hud()
+
+func _load_game() -> void:
+	if not FileAccess.file_exists("user://savegame.json"):
+		has_save = false
+		return
+	var file := FileAccess.open("user://savegame.json", FileAccess.READ)
+	if file == null:
+		has_save = false
+		return
+	var data = JSON.parse_string(file.get_as_text())
+	if typeof(data) != TYPE_DICTIONARY:
+		has_save = false
+		return
+	gold = int(data.get("gold", 120))
+	level = int(data.get("level", 1))
+	experience = int(data.get("experience", 0))
+	skill_points = int(data.get("skill_points", 2))
+	health_potions = int(data.get("health_potions", 2))
+	mana_potions = int(data.get("mana_potions", 1))
+	bonus_attack = int(data.get("bonus_attack", 0))
+	bonus_armor = int(data.get("bonus_armor", 0))
+	unlocked_skills = []
+	for skill in data.get("unlocked_skills", ["fireball"]):
+		unlocked_skills.append(String(skill))
+	current_area = String(data.get("current_area", "forest"))
+	enemies_defeated = int(data.get("enemies_defeated", 0))
+	sound_enabled = bool(data.get("sound_enabled", true))
+	has_save = true
+
+func _show_home_from_game() -> void:
+	_save_game()
+	_show_panel("home")
