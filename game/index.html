@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#17231d">
+  <title>حكاية الوادي — نموذج أولي</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">⚔</span>
+        <div>
+          <h1>حكاية الوادي</h1>
+          <p>مغامرة فوق الأرض — نسخة تجريبية</p>
+        </div>
+      </div>
+      <div class="status">
+        <div class="stat"><span>الصحة</span><strong id="healthText">5 / 5</strong></div>
+        <div class="health-track"><span id="healthFill"></span></div>
+        <div class="stat compact"><span>الذهب</span><strong id="coinText">0</strong></div>
+      </div>
+    </header>
+
+    <section class="game-frame" aria-label="منطقة اللعب">
+      <canvas id="game" width="960" height="600" aria-label="لعبة حكاية الوادي"></canvas>
+      <div class="location-pill"><span class="dot"></span><span id="locationText">السهول الصخرية</span></div>
+      <div class="hint" id="hint">تحرك نحو الأطلال وابحث عن البوابة الحجرية</div>
+      <div class="overlay" id="overlay">
+        <div class="panel">
+          <div class="crest">⚔</div>
+          <h2 id="overlayTitle">حكاية الوادي</h2>
+          <p id="overlayText">ابدأ رحلتك في السهول الصخرية. واجه الكائنات الحارسة واكتشف طريق الأطلال.</p>
+          <button id="startButton" class="primary">ابدأ المغامرة</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="controls" aria-label="أدوات التحكم">
+      <div class="dpad" aria-label="الحركة">
+        <span></span>
+        <button data-dir="up" aria-label="أعلى">▲</button>
+        <span></span>
+        <button data-dir="left" aria-label="يسار">◀</button>
+        <span class="center-pad">✦</span>
+        <button data-dir="right" aria-label="يمين">▶</button>
+        <span></span>
+        <button data-dir="down" aria-label="أسفل">▼</button>
+        <span></span>
+      </div>
+      <div class="action-side">
+        <button id="attackButton" class="attack-button" aria-label="هجوم">⚔<small>هجوم</small></button>
+        <p>على الكمبيوتر: الأسهم أو WASD للحركة، والمسافة للهجوم.</p>
+      </div>
+    </section>
+
+    <footer>
+      <span>نموذج مبكر — بعض الأعداء مؤقتون لحين إضافة رسوم الوحوش.</span>
+      <span id="assetStatus">يتم تحميل الرسوم…</span>
+    </footer>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
