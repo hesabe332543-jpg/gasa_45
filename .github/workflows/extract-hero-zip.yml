@@ -1,0 +1,58 @@
+name: Extract uploaded hero ZIP
+on:
+  push:
+    branches:
+      - main
+permissions:
+  contents: write
+jobs:
+  extract:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Validate and extract archive safely
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, stat, zipfile
+          from pathlib import PurePosixPath
+          archive = "uploads/20261227-180140/بطل .zip"
+          target = "extracted/hero"
+          os.makedirs(target, exist_ok=True)
+          with zipfile.ZipFile(archive) as z:
+              infos = [i for i in z.infolist() if not i.is_dir()]
+              total = sum(i.file_size for i in infos)
+              if len(infos) > 300:
+                  raise SystemExit(f"Too many files: {len(infos)}")
+              if total > 70 * 1024 * 1024:
+                  raise SystemExit(f"Uncompressed size too large: {total} bytes")
+              for info in infos:
+                  p = PurePosixPath(info.filename)
+                  mode = info.external_attr >> 16
+                  if p.is_absolute() or ".." in p.parts or stat.S_ISLNK(mode):
+                      raise SystemExit(f"Unsafe ZIP entry: {info.filename}")
+                  out = os.path.realpath(os.path.join(target, *p.parts))
+                  if os.path.commonpath([os.path.realpath(target), out]) != os.path.realpath(target):
+                      raise SystemExit(f"Unsafe output path: {info.filename}")
+                  os.makedirs(os.path.dirname(out), exist_ok=True)
+                  with z.open(info) as src, open(out, "wb") as dst:
+                      while True:
+                          chunk = src.read(1024 * 1024)
+                          if not chunk: break
+                          dst.write(chunk)
+          print(f"Extracted {len(infos)} files, {total} bytes into {target}")
+          PY
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add extracted/hero
+          if git diff --cached --quiet; then
+            echo "No new extracted files"
+          else
+            git commit -m "Extract uploaded hero ZIP"
+            git push origin HEAD:main
+          fi
