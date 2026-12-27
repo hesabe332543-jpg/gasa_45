@@ -82,7 +82,7 @@ jobs:
       - name: Export debug APK
         run: |
           mkdir -p game-android/build
-          "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" --headless --path game-android --export-debug "Android" game-android/build/hikayat-alwadi-debug.apk
+          "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" --headless --path game-android --export-debug "Android" build/hikayat-alwadi-debug.apk
           test -s game-android/build/hikayat-alwadi-debug.apk
           "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging game-android/build/hikayat-alwadi-debug.apk | grep -E "package: name=|application-label"
           ls -lh game-android/build/hikayat-alwadi-debug.apk
