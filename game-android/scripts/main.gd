@@ -28,6 +28,10 @@ var bonus_attack := 0
 var bonus_armor := 0
 var unlocked_skills: Array[String] = ["fireball"]
 var sound_enabled := true
+var saved_health := 100
+var saved_mana := 60
+var saved_player_x := 250.0
+var saved_player_y := 790.0
 
 var fireball_cooldown := 0.0
 var heal_cooldown := 0.0
@@ -73,6 +77,9 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 	if world_root != null and is_instance_valid(world_root):
 		if player != null and is_instance_valid(player) and player.get_parent() == world_root:
 			world_root.remove_child(player)
+			if reset_player:
+				player.queue_free()
+				player = null
 		world_root.queue_free()
 		world_root = null
 	enemies.clear()
@@ -107,6 +114,10 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		player.player_died.connect(_on_player_died)
 		player.position = Vector2(250, 790) if area_name == "forest" else Vector2(180, 790)
 		_apply_player_stats()
+		if has_save:
+			player.health = clampi(saved_health, 1, player.max_health)
+			player.mana = clampi(saved_mana, 0, player.max_mana)
+			player.position = Vector2(saved_player_x, saved_player_y)
 	else:
 		world_root.add_child(player)
 		player.position = Vector2(180, 790)
@@ -619,6 +630,11 @@ func _new_game() -> void:
 	bonus_armor = 0
 	unlocked_skills = ["fireball"]
 	enemies_defeated = 0
+	has_save = false
+	saved_health = 100
+	saved_mana = 60
+	saved_player_x = 250.0
+	saved_player_y = 790.0
 	_build_area("forest", true)
 	_close_panel()
 	is_game_started = true
