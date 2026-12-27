@@ -238,12 +238,38 @@ func _add_solid_rect(center: Vector2, size: Vector2) -> void:
 	world_root.add_child(body)
 
 func _add_village_characters() -> void:
+	_add_village_architecture()
 	_add_npc("Mage1_without_shadow.png", Vector2(330, 640), "التاجر الحكيم", Vector2(64, 52), 1.25)
 	_add_npc("Mage2_without_shadow.png", Vector2(430, 590), "معلمة السحر", Vector2(64, 52), 1.25)
 	_add_npc("Mage3_without_shadow.png", Vector2(500, 670), "حارسة الشفاء", Vector2(64, 52), 1.25)
 	_add_npc("Mage4_without_shadow.png", Vector2(590, 560), "دليل الأطلال", Vector2(64, 52), 1.25)
 	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(245, 560), "حارس القرية", Vector2(32, 32), 1.5)
 	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(430, 770), "أحد أهل القرية", Vector2(32, 32), 1.5)
+
+func _add_village_architecture() -> void:
+	var exterior_path := "res://assets/village/Exterior.png"
+	if ResourceLoader.exists(exterior_path):
+		var exterior: Texture2D = load(exterior_path)
+		_add_atlas_prop(exterior, Rect2(0, 16, 160, 128), Vector2(270, 435), 1.05, 2)
+		_add_atlas_prop(exterior, Rect2(256, 16, 192, 128), Vector2(490, 435), 0.96, 2)
+		_add_atlas_prop(exterior, Rect2(164, 65, 95, 24), Vector2(380, 354), 1.0, 3)
+	var flags_path := "res://assets/village/Flags_animation.png"
+	if ResourceLoader.exists(flags_path):
+		var flags: Texture2D = load(flags_path)
+		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(205, 360), 1.0, 3)
+		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(548, 360), 1.0, 3)
+
+func _add_atlas_prop(texture: Texture2D, region: Rect2, world_position: Vector2, scale_value: float, draw_layer: int) -> void:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = texture
+	atlas.region = region
+	var prop := Sprite2D.new()
+	prop.texture = atlas
+	prop.position = world_position
+	prop.scale = Vector2.ONE * scale_value
+	prop.z_index = draw_layer
+	prop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	world_root.add_child(prop)
 
 func _add_npc(file_name: String, world_position: Vector2, title: String, cell_size: Vector2, scale_value: float) -> void:
 	var path := "res://assets/npcs/" + file_name
