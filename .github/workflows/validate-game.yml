@@ -33,7 +33,7 @@ jobs:
           const game = fs.readFileSync('game/game.js', 'utf8');
           const html = fs.readFileSync('game/index.html', 'utf8');
           const dataSource = fs.readFileSync('game/monster-atlas.js', 'utf8');
-          const dataText = dataSource.replace(/^window\\.MONSTER_ATLAS\\s*=\\s*/, '').replace(/;\\s*$/, '');
+          const dataText = dataSource.slice(dataSource.indexOf('=') + 1).trim().replace(/;$/, '');
           const data = JSON.parse(dataText);
           const variants = Object.keys(data.variants);
           if (variants.length !== 8) throw new Error('Expected eight selected monster variants.');
