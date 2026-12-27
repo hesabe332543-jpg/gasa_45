@@ -1,4 +1,4 @@
-name: Download free adventure world packs
+name: Download free adventure world packs # trigger
 
 on:
   push:
