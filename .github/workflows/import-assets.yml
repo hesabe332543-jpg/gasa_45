@@ -68,8 +68,8 @@ jobs:
           zip2 = one_zip(archive2_source, "ثنائيه الابعاد 2")
           raw_zip_dir = root / "uploads" / "source-zips-20261227"
           raw_zip_dir.mkdir(parents=True, exist_ok=True)
-          shutil.copy2(zip1, raw_zip_dir / "map-pack-1-original.zip")
-          shutil.copy2(zip2, raw_zip_dir / "map-pack-2-original.zip")
+          shutil.copy2(zip1, raw_zip_dir / "rocks-pack-original.zip")
+          shutil.copy2(zip2, raw_zip_dir / "ruins-pack-original.zip")
 
           def extract_safely(archive, destination):
               if destination.exists():
@@ -120,8 +120,11 @@ jobs:
               report["extracted_bytes"] = total_uncompressed
               return report
 
-          report1 = extract_safely(zip1, root / "extracted" / "map-pack-1")
-          report2 = extract_safely(zip2, root / "extracted" / "map-pack-2")
+          for legacy in (root / "extracted" / "map-pack-1", root / "extracted" / "map-pack-2"):
+              if legacy.exists():
+                  shutil.rmtree(legacy)
+          report1 = extract_safely(zip1, root / "extracted" / "rocks-pack")
+          report2 = extract_safely(zip2, root / "extracted" / "ruins-pack")
 
           image_files = sorted(images_source.glob("*.png"))
           if len(image_files) != 12:
@@ -140,10 +143,10 @@ jobs:
               "Mage3_without_shadow.png": "game-assets/characters/people",
               "Mage4_without_shadow.png": "game-assets/characters/people",
               "Exterior.png": "game-assets/world/buildings",
-              "Interior_objects.png": "game-assets/world/buildings",
-              "Walls_street.png": "game-assets/world/buildings",
+              "Interior_objects.png": "game-assets/world/props/interior",
+              "Walls_street.png": "game-assets/world/tilesets",
               "Windows_doors.png": "game-assets/world/buildings",
-              "Decorative_cracks.png": "game-assets/world/props",
+              "Decorative_cracks.png": "game-assets/world/tilesets",
               "Flags_animation.png": "game-assets/world/props",
           }
           dimensions = {}
@@ -155,7 +158,11 @@ jobs:
               dimensions[p.name] = {"width": width, "height": height, "bytes": len(data)}
               folder = root / image_destinations[p.name]
               folder.mkdir(parents=True, exist_ok=True)
-              shutil.copy2(p, folder / p.name)
+              target = folder / p.name
+              for previous in (root / "game-assets").rglob(p.name):
+                  if previous != target:
+                      previous.unlink()
+              shutil.copy2(p, target)
 
           def ext_rows(report):
               return "\n".join(f"| `{k}` | {v} |" for k, v in sorted(report["extensions"].items(), key=lambda x: (-x[1], x[0])))
@@ -164,8 +171,8 @@ jobs:
               files = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
               return files, files[:limit]
 
-          files1, samples1 = file_samples(root / "extracted" / "map-pack-1")
-          files2, samples2 = file_samples(root / "extracted" / "map-pack-2")
+          files1, samples1 = file_samples(root / "extracted" / "rocks-pack")
+          files2, samples2 = file_samples(root / "extracted" / "ruins-pack")
 
           text = [
             "# فهرس الأصول المستلمة — 27 ديسمبر 2026",
@@ -178,7 +185,7 @@ jobs:
             f"- الملفات المستخرجة: {report1['extracted']}",
             f"- البيانات المستخرجة: {report1['extracted_bytes']:,} بايت",
             f"- الملفات التي تم تجاوزها: {len(report1['skipped'])}",
-            "- المجلد: `extracted/map-pack-1/`",
+            "- المجلد: `extracted/rocks-pack/`",
             "",
             "| الامتداد | العدد |",
             "|---|---:|",
@@ -200,7 +207,7 @@ jobs:
             f"- الملفات المستخرجة: {report2['extracted']}",
             f"- البيانات المستخرجة: {report2['extracted_bytes']:,} بايت",
             f"- الملفات التي تم تجاوزها: {len(report2['skipped'])}",
-            "- المجلد: `extracted/map-pack-2/`",
+            "- المجلد: `extracted/ruins-pack/`",
             "",
             "| الامتداد | العدد |",
             "|---|---:|",
