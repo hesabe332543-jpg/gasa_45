@@ -8,7 +8,7 @@
 - الملفات المستخرجة: 169
 - البيانات المستخرجة: 5,001,564 بايت
 - الملفات التي تم تجاوزها: 0
-- المجلد: `extracted/map-pack-1/`
+- المجلد: `extracted/rocks-pack/`
 
 | الامتداد | العدد |
 |---|---:|
@@ -66,7 +66,7 @@
 - الملفات المستخرجة: 169
 - البيانات المستخرجة: 23,171,799 بايت
 - الملفات التي تم تجاوزها: 0
-- المجلد: `extracted/map-pack-2/`
+- المجلد: `extracted/ruins-pack/`
 
 | الامتداد | العدد |
 |---|---:|
@@ -124,16 +124,16 @@
 | الصورة | التصنيف المبدئي | الأبعاد |
 |---|---|---:|
 | `Citizen1_Walk_without_shadow.png` | `game-assets/characters/people/` | 192 × 128 |
-| `Decorative_cracks.png` | `game-assets/world/props/` | 304 × 240 |
+| `Decorative_cracks.png` | `game-assets/world/tilesets/` | 304 × 240 |
 | `Exterior.png` | `game-assets/world/buildings/` | 448 × 144 |
 | `Fighter2_Walk_without_shadow.png` | `game-assets/characters/people/` | 192 × 128 |
 | `Flags_animation.png` | `game-assets/world/props/` | 96 × 576 |
-| `Interior_objects.png` | `game-assets/world/buildings/` | 384 × 384 |
+| `Interior_objects.png` | `game-assets/world/props/interior/` | 384 × 384 |
 | `Mage1_without_shadow.png` | `game-assets/characters/people/` | 448 × 208 |
 | `Mage2_without_shadow.png` | `game-assets/characters/people/` | 448 × 208 |
 | `Mage3_without_shadow.png` | `game-assets/characters/people/` | 448 × 208 |
 | `Mage4_without_shadow.png` | `game-assets/characters/people/` | 448 × 208 |
-| `Walls_street.png` | `game-assets/world/buildings/` | 336 × 288 |
+| `Walls_street.png` | `game-assets/world/tilesets/` | 336 × 288 |
 | `Windows_doors.png` | `game-assets/world/buildings/` | 288 × 288 |
 
 ## الخطوة التالية
