@@ -105,6 +105,20 @@ jobs:
             p=npc_src/name
             if p.is_file(): shutil.copy2(p,npc_dst/name)
 
+          # Preserve the user's separately uploaded town buildings and decorations as game props.
+          village_dst=runtime/"village"
+          village_dst.mkdir(parents=True,exist_ok=True)
+          village_sources={
+            "Exterior.png":root/"game-assets/world/buildings/Exterior.png",
+            "Windows_doors.png":root/"game-assets/world/buildings/Windows_doors.png",
+            "Walls_street.png":root/"game-assets/world/tilesets/Walls_street.png",
+            "Decorative_cracks.png":root/"game-assets/world/tilesets/Decorative_cracks.png",
+            "Flags_animation.png":root/"game-assets/world/props/Flags_animation.png",
+            "Interior_objects.png":root/"game-assets/world/props/interior/Interior_objects.png"
+          }
+          for name,source in village_sources.items():
+            if source.is_file(): shutil.copy2(source,village_dst/name)
+
           # Add an Arabic manifest documenting the curated runtime resources and their licences.
           manifest={
             "engine":"Godot 4.8",
