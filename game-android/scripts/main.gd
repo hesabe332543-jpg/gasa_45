@@ -1,6 +1,7 @@
 extends Node2D
 
 const PLAYER_SCENE = preload("res://scenes/player.tscn")
+const ENEMY_SCENE = preload("res://scenes/enemy.tscn")
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const MAP_WIDTH := 48
 const MAP_HEIGHT := 32
@@ -70,6 +71,8 @@ func _process(delta: float) -> void:
 func _build_area(area_name: String, reset_player: bool) -> void:
 	current_area = area_name
 	if world_root != null and is_instance_valid(world_root):
+		if player != null and is_instance_valid(player) and player.get_parent() == world_root:
+			world_root.remove_child(player)
 		world_root.queue_free()
 		world_root = null
 	enemies.clear()
@@ -292,7 +295,7 @@ func _add_portal_marker(world_position: Vector2, title: String) -> void:
 	marker.add_child(label)
 
 func _spawn_enemy(creature_id: String, pack_id: String, world_position: Vector2, enemy_level: int, boss: bool = false) -> void:
-	var enemy := ENEMY_SCRIPT.new() as AdventureEnemy
+	var enemy := ENEMY_SCENE.instantiate() as AdventureEnemy
 	world_root.add_child(enemy)
 	enemy.position = world_position
 	enemy.configure(creature_id, pack_id, player, enemy_level, boss)
@@ -306,7 +309,7 @@ func _on_enemy_defeated(gold_reward: int, xp_reward: int) -> void:
 	_check_level_up()
 	_save_game()
 	_update_hud()
-	if current_area == "dungeon" and enemies_defeated >= 10:
+	if current_area == "dungeon" and enemies_defeated >= 5:
 		_show_panel("victory")
 
 func _check_level_up() -> void:
