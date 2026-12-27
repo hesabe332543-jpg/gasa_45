@@ -1,4 +1,4 @@
-name: Download free adventure world packs # trigger
+name: Download free adventure world packs # synced trigger
 
 on:
   push:
