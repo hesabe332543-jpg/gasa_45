@@ -43,63 +43,63 @@
   },
   "images": {
     "Citizen1_Walk_without_shadow.png": {
-      "width": null,
-      "height": null,
+      "width": 192,
+      "height": 128,
       "bytes": 7646
     },
     "Decorative_cracks.png": {
-      "width": null,
-      "height": null,
+      "width": 304,
+      "height": 240,
       "bytes": 25097
     },
     "Exterior.png": {
-      "width": null,
-      "height": null,
+      "width": 448,
+      "height": 144,
       "bytes": 9725
     },
     "Fighter2_Walk_without_shadow.png": {
-      "width": null,
-      "height": null,
+      "width": 192,
+      "height": 128,
       "bytes": 8147
     },
     "Flags_animation.png": {
-      "width": null,
-      "height": null,
+      "width": 96,
+      "height": 576,
       "bytes": 2748
     },
     "Interior_objects.png": {
-      "width": null,
-      "height": null,
+      "width": 384,
+      "height": 384,
       "bytes": 39148
     },
     "Mage1_without_shadow.png": {
-      "width": null,
-      "height": null,
+      "width": 448,
+      "height": 208,
       "bytes": 11467
     },
     "Mage2_without_shadow.png": {
-      "width": null,
-      "height": null,
+      "width": 448,
+      "height": 208,
       "bytes": 10124
     },
     "Mage3_without_shadow.png": {
-      "width": null,
-      "height": null,
+      "width": 448,
+      "height": 208,
       "bytes": 11410
     },
     "Mage4_without_shadow.png": {
-      "width": null,
-      "height": null,
+      "width": 448,
+      "height": 208,
       "bytes": 10225
     },
     "Walls_street.png": {
-      "width": null,
-      "height": null,
+      "width": 336,
+      "height": 288,
       "bytes": 20133
     },
     "Windows_doors.png": {
-      "width": null,
-      "height": null,
+      "width": 288,
+      "height": 288,
       "bytes": 29793
     }
   }

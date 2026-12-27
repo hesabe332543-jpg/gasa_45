@@ -123,18 +123,18 @@
 
 | الصورة | التصنيف المبدئي | الأبعاد |
 |---|---|---:|
-| `Citizen1_Walk_without_shadow.png` | `game-assets/characters/people/` | None × None |
-| `Decorative_cracks.png` | `game-assets/world/props/` | None × None |
-| `Exterior.png` | `game-assets/world/buildings/` | None × None |
-| `Fighter2_Walk_without_shadow.png` | `game-assets/characters/people/` | None × None |
-| `Flags_animation.png` | `game-assets/world/props/` | None × None |
-| `Interior_objects.png` | `game-assets/world/buildings/` | None × None |
-| `Mage1_without_shadow.png` | `game-assets/characters/people/` | None × None |
-| `Mage2_without_shadow.png` | `game-assets/characters/people/` | None × None |
-| `Mage3_without_shadow.png` | `game-assets/characters/people/` | None × None |
-| `Mage4_without_shadow.png` | `game-assets/characters/people/` | None × None |
-| `Walls_street.png` | `game-assets/world/buildings/` | None × None |
-| `Windows_doors.png` | `game-assets/world/buildings/` | None × None |
+| `Citizen1_Walk_without_shadow.png` | `game-assets/characters/people/` | 192 × 128 |
+| `Decorative_cracks.png` | `game-assets/world/props/` | 304 × 240 |
+| `Exterior.png` | `game-assets/world/buildings/` | 448 × 144 |
+| `Fighter2_Walk_without_shadow.png` | `game-assets/characters/people/` | 192 × 128 |
+| `Flags_animation.png` | `game-assets/world/props/` | 96 × 576 |
+| `Interior_objects.png` | `game-assets/world/buildings/` | 384 × 384 |
+| `Mage1_without_shadow.png` | `game-assets/characters/people/` | 448 × 208 |
+| `Mage2_without_shadow.png` | `game-assets/characters/people/` | 448 × 208 |
+| `Mage3_without_shadow.png` | `game-assets/characters/people/` | 448 × 208 |
+| `Mage4_without_shadow.png` | `game-assets/characters/people/` | 448 × 208 |
+| `Walls_street.png` | `game-assets/world/buildings/` | 336 × 288 |
+| `Windows_doors.png` | `game-assets/world/buildings/` | 288 × 288 |
 
 ## الخطوة التالية
 ستتم مراجعة الصور والخرائط والبلاطات بصريًا، والتحقق من المقاسات ونوع الإسقاط (من الأعلى)، ثم تحديد ما يصلح مباشرة للعبة وما يحتاج تحويلًا أو ترتيبًا. وجود الملفات في مجلدات الأصول لا يعني أنها رُبطت بالمحرك بعد.
