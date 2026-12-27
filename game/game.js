@@ -28,21 +28,36 @@
   };
 
   const assets = {};
+  const monsterAtlas = window.MONSTER_ATLAS || { variants: {}, animations: {} };
+  const monsterImages = {};
   let loadedAssets = 0;
   let failedAssets = 0;
   const assetNames = Object.keys(imagePaths);
-  for (const [name, src] of Object.entries(imagePaths)) {
-    const img = new Image();
+  const totalAssetCount = assetNames.length + Object.keys(monsterAtlas.variants).length;
+
+  function watchImage(img) {
     img.onload = () => { loadedAssets++; updateAssetStatus(); };
     img.onerror = () => { failedAssets++; updateAssetStatus(); };
+  }
+
+  for (const [name, src] of Object.entries(imagePaths)) {
+    const img = new Image();
+    watchImage(img);
     img.src = src;
     assets[name] = img;
+  }
+
+  for (const [variant, sheet] of Object.entries(monsterAtlas.variants)) {
+    const img = new Image();
+    watchImage(img);
+    img.src = `../game-assets/monsters/monster-anim-pack/monster-anim-pack/${sheet.image}`;
+    monsterImages[variant] = img;
   }
 
   function updateAssetStatus() {
     $("assetStatus").textContent = failedAssets
       ? `الرسوم: ${loadedAssets} جاهزة — ${failedAssets} تعذر تحميلها`
-      : `الرسوم المحمّلة: ${loadedAssets} / ${assetNames.length}`;
+      : `الرسوم المحمّلة: ${loadedAssets} / ${totalAssetCount}`;
   }
 
   const player = {
@@ -52,9 +67,10 @@
   };
 
   const enemies = [
-    { x: 760, y: 700, hp: 2, maxHp: 2, speed: 62, attackCooldown: 0.4, alive: true, phase: 0 },
-    { x: 1130, y: 540, hp: 3, maxHp: 3, speed: 55, attackCooldown: 1.2, alive: true, phase: 1 },
-    { x: 1710, y: 900, hp: 3, maxHp: 3, speed: 70, attackCooldown: 1.7, alive: true, phase: 2 }
+    { variant: "slime_acid", x: 760, y: 700, startX: 760, startY: 700, hp: 2, maxHp: 2, speed: 62, attackCooldown: 0.4, alive: true, state: "idle", facing: "down", animTime: 0, hurtTimer: 0, attackTimer: 0, deathTimer: 0, defeated: false },
+    { variant: "mushroom_moss", x: 1130, y: 540, startX: 1130, startY: 540, hp: 3, maxHp: 3, speed: 55, attackCooldown: 1.2, alive: true, state: "idle", facing: "down", animTime: 0, hurtTimer: 0, attackTimer: 0, deathTimer: 0, defeated: false },
+    { variant: "rhino_beetle_scarab", x: 1710, y: 900, startX: 1710, startY: 900, hp: 4, maxHp: 4, speed: 48, attackCooldown: 1.7, alive: true, state: "idle", facing: "down", animTime: 0, hurtTimer: 0, attackTimer: 0, deathTimer: 0, defeated: false },
+    { variant: "ghost_shade", x: 1390, y: 1120, startX: 1390, startY: 1120, hp: 3, maxHp: 3, speed: 68, attackCooldown: 1.4, alive: true, state: "idle", facing: "down", animTime: 0, hurtTimer: 0, attackTimer: 0, deathTimer: 0, defeated: false }
   ];
 
   // Scenery is sorted by its ground position to keep the player in front/behind correctly.
@@ -159,9 +175,14 @@
     player.attackTimer = 0; player.invulnerable = 0;
     enemies.forEach((enemy, i) => {
       enemy.alive = true; enemy.hp = enemy.maxHp;
-      enemy.x = [760, 1130, 1710][i]; enemy.y = [700, 540, 900][i];
-      enemy.attackCooldown = 0.6 + i * 0.4;
+      enemy.x = enemy.startX; enemy.y = enemy.startY;
+      enemy.attackCooldown = 0.6 + i * 0.35;
+      enemy.state = "idle"; enemy.facing = "down"; enemy.animTime = 0;
+      enemy.hurtTimer = 0; enemy.attackTimer = 0; enemy.deathTimer = 0; enemy.defeated = false;
     });
+    $("overlayTitle").textContent = "حكاية الوادي";
+    $("overlayText").textContent = "ابدأ رحلتك في السهول الصخرية. واجه الكائنات الحارسة واكتشف طريق الأطلال.";
+    $("startButton").textContent = "ابدأ المغامرة";
     gameOver = false; started = true;
     $("overlay").classList.add("hidden");
     $("hint").textContent = "تحرك نحو الأطلال وابحث عن البوابة الحجرية";
@@ -208,18 +229,23 @@
         up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]
       }[player.facing];
       for (const enemy of enemies) {
-        if (!enemy.alive) continue;
+        if (!enemy.alive || enemy.defeated) continue;
         const ex = enemy.x - player.x, ey = enemy.y - player.y;
         const distance = Math.hypot(ex, ey);
         const dot = distance ? (ex * facing[0] + ey * facing[1]) / distance : 1;
         if (distance < 88 && dot > -0.2) {
           enemy.hp -= 1;
-          enemy.phase = 3;
+          enemy.animTime = 0;
           if (enemy.hp <= 0) {
-            enemy.alive = false;
+            enemy.defeated = true;
+            enemy.state = "death";
+            enemy.deathTimer = 0;
             player.coins += 3;
-            $("hint").textContent = "هزمت حارسًا! حصلت على 3 قطع ذهبية";
+            $("hint").textContent = "هزمت وحشًا! حصلت على 3 قطع ذهبية";
             messageTimer = 3;
+          } else {
+            enemy.state = "hurt";
+            enemy.hurtTimer = 0.36;
           }
           player.attackHit = true;
         }
@@ -228,31 +254,54 @@
 
     for (const enemy of enemies) {
       if (!enemy.alive) continue;
+      enemy.animTime += dt;
+
+      if (enemy.defeated) {
+        enemy.state = "death";
+        enemy.deathTimer += dt;
+        if (enemy.deathTimer > 1.9) enemy.alive = false;
+        continue;
+      }
+
       const ex = player.x - enemy.x, ey = player.y - enemy.y;
       const d = Math.hypot(ex, ey) || 1;
-      enemy.attackCooldown -= dt;
-      if (d < 330 && d > 34) {
+      enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
+      enemy.hurtTimer = Math.max(0, enemy.hurtTimer - dt);
+      enemy.attackTimer = Math.max(0, enemy.attackTimer - dt);
+
+      if (Math.abs(ex) > Math.abs(ey)) enemy.facing = ex > 0 ? "right" : "left";
+      else enemy.facing = ey > 0 ? "down" : "up";
+
+      if (enemy.hurtTimer > 0) {
+        enemy.state = "hurt";
+      } else if (enemy.attackTimer > 0) {
+        enemy.state = "attack";
+      } else if (d < 330 && d > 48) {
         const mx = (ex / d) * enemy.speed * dt;
         const my = (ey / d) * enemy.speed * dt;
         const nx = enemy.x + mx, ny = enemy.y + my;
         if (!colliders.some(r => intersectsCircleRect(nx, ny, 13, r))) {
           enemy.x = nx; enemy.y = ny;
         }
-      } else if (d <= 42 && enemy.attackCooldown <= 0 && player.invulnerable <= 0) {
+        enemy.state = "walk";
+      } else if (d <= 48 && enemy.attackCooldown <= 0 && player.invulnerable <= 0) {
+        enemy.state = "attack";
+        enemy.attackTimer = 0.48;
+        enemy.attackCooldown = 1.2;
         player.hp = Math.max(0, player.hp - 1);
         player.invulnerable = 0.85;
-        enemy.attackCooldown = 1.1;
-        $("hint").textContent = "أصابك حارس! ابتعد أو هاجم";
+        $("hint").textContent = "هاجمك وحش! ابتعد أو اضربه بالسيف";
         messageTimer = 2;
         if (player.hp <= 0) {
           gameOver = true;
           $("overlayTitle").textContent = "انتهت المحاولة";
-          $("overlayText").textContent = "جمع الذهب الذي حصلت عليه محفوظ في هذه الجولة فقط. أعد المحاولة وتجنب هجمات الحراس.";
+          $("overlayText").textContent = "خسر البطل صحته. أعد المحاولة وراقب هجمات الوحوش قبل الاقتراب.";
           $("startButton").textContent = "حاول من جديد";
           $("overlay").classList.remove("hidden");
         }
+      } else {
+        enemy.state = "idle";
       }
-      if (enemy.phase > 0) enemy.phase = Math.max(0, enemy.phase - dt * 4);
     }
 
     if (messageTimer <= 0) $("hint").textContent = "تحرك نحو الأطلال وابحث عن البوابة الحجرية";
@@ -375,23 +424,37 @@
 
   function drawEnemy(enemy) {
     if (!enemy.alive) return;
-    const bob = Math.sin(elapsed * 5 + enemy.phase) * 2;
-    ctx.save();
-    ctx.translate(enemy.x, enemy.y + bob);
-    // Temporary placeholder creature: replace with a CC0 animated monster sheet in the next pass.
-    ctx.fillStyle = "#253b28";
-    ctx.beginPath(); ctx.ellipse(0, 0, 20, 10, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = enemy.phase > 1 ? "#f2d69a" : "#78bd65";
-    ctx.beginPath(); ctx.ellipse(0, -15, 19, 16, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#b7db91";
-    ctx.beginPath(); ctx.ellipse(-6, -22, 6, 4, -0.2, 0, Math.PI * 2); ctx.ellipse(7, -22, 6, 4, 0.2, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#203223";
-    ctx.beginPath(); ctx.arc(-5, -21, 2.2, 0, Math.PI * 2); ctx.arc(7, -21, 2.2, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#172019";
-    ctx.fillRect(-18, -43, 36, 5);
-    ctx.fillStyle = "#d15b4e";
-    ctx.fillRect(-17, -42, 34 * Math.max(0, enemy.hp / enemy.maxHp), 3);
-    ctx.restore();
+    const variantInfo = monsterAtlas.variants[enemy.variant];
+    const img = monsterImages[enemy.variant];
+    let animationName = enemy.state;
+    if (animationName === "walk" && !monsterAtlas.animations[`${enemy.variant}_${enemy.facing}_walk`]) animationName = "idle";
+    const key = `${enemy.variant}_${enemy.facing}_${animationName}`;
+    const anim = monsterAtlas.animations[key] || monsterAtlas.animations[`${enemy.variant}_down_idle`];
+    if (img && img.complete && img.naturalWidth && anim && anim.rects && anim.rects.length) {
+      const total = anim.durationsMs.reduce((sum, n) => sum + n, 0);
+      let timeMs = enemy.animTime * 1000;
+      timeMs = anim.loop ? (total ? timeMs % total : 0) : Math.min(timeMs, Math.max(0, total - 1));
+      let frame = 0;
+      while (frame < anim.durationsMs.length - 1 && timeMs >= anim.durationsMs[frame]) {
+        timeMs -= anim.durationsMs[frame];
+        frame++;
+      }
+      const rect = anim.rects[frame];
+      const anchor = anim.anchor || { x: 32, y: 60 };
+      ctx.drawImage(img, rect[0], rect[1], rect[2], rect[3],
+        enemy.x - anchor.x, enemy.y - anchor.y, 64, 64);
+    } else {
+      // Fallback if one of the optional sheets is missing.
+      ctx.fillStyle = "#79b965";
+      ctx.beginPath(); ctx.ellipse(enemy.x, enemy.y - 17, 18, 15, 0, 0, Math.PI * 2); ctx.fill();
+    }
+
+    if (!enemy.defeated) {
+      ctx.fillStyle = "#182019";
+      ctx.fillRect(enemy.x - 20, enemy.y - 70, 40, 5);
+      ctx.fillStyle = "#d35b4c";
+      ctx.fillRect(enemy.x - 19, enemy.y - 69, 38 * Math.max(0, enemy.hp / enemy.maxHp), 3);
+    }
   }
 
   function drawPlayer() {
