@@ -33,7 +33,6 @@ jobs:
           const game = fs.readFileSync('game/game.js', 'utf8');
           const html = fs.readFileSync('game/index.html', 'utf8');
           const dataSource = fs.readFileSync('game/monster-atlas.js', 'utf8');
-          const vm = require('vm');
           const sandbox = { window: {} };
           vm.runInNewContext(dataSource, sandbox);
           const data = sandbox.window.MONSTER_ATLAS;
