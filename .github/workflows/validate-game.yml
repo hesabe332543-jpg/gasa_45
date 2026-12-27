@@ -1,0 +1,87 @@
+name: Validate web game prototype
+
+on:
+  push:
+    branches:
+      - first-playable-web-prototype
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: first-playable-web-prototype
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check game/game.js
+          node --check game/monster-atlas.js
+
+      - name: Validate metadata and required sprites
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const vm = require('vm');
+          const game = fs.readFileSync('game/game.js', 'utf8');
+          const html = fs.readFileSync('game/index.html', 'utf8');
+          const dataSource = fs.readFileSync('game/monster-atlas.js', 'utf8');
+          const dataText = dataSource.replace(/^window\\.MONSTER_ATLAS\\s*=\\s*/, '').replace(/;\\s*$/, '');
+          const data = JSON.parse(dataText);
+          const variants = Object.keys(data.variants);
+          if (variants.length !== 8) throw new Error('Expected eight selected monster variants.');
+          if (Object.keys(data.animations).length !== 160) throw new Error('Expected 160 direction/animation records.');
+          if (!html.includes('monster-atlas.js') || html.indexOf('monster-atlas.js') > html.indexOf('game.js')) {
+            throw new Error('Monster atlas must load before game.js.');
+          }
+          for (const variant of variants) {
+            for (const direction of data.directions) {
+              for (const animation of ['idle', 'attack', 'hurt', 'death']) {
+                if (!data.animations[variant + '_' + direction + '_' + animation]) {
+                  throw new Error('Missing animation: ' + variant + '_' + direction + '_' + animation);
+                }
+              }
+              const motion = data.animations[variant + '_' + direction + '_walk'] ||
+                             data.animations[variant + '_' + direction + '_fly'];
+              if (!motion) throw new Error('Missing movement animation for ' + variant + '/' + direction);
+            }
+            const sheet = 'game-assets/monsters/monster-anim-pack/monster-anim-pack/' + data.variants[variant].image;
+            if (!fs.existsSync(sheet)) throw new Error('Missing sprite sheet: ' + sheet);
+          }
+          if (!game.includes('drawImage(img, rect[0], rect[1], rect[2], rect[3]')) {
+            throw new Error('Game does not draw atlas frames.');
+          }
+          console.log('Validated ' + variants.length + ' monster variants and ' + Object.keys(data.animations).length + ' animation records.');
+          NODE
+
+      - name: Validate image dimensions
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import struct
+          paths = [
+            Path("extracted/hero/PNG/Swordsman_lvl1/Without_shadow/Swordsman_lvl1_Idle_without_shadow.png"),
+            Path("extracted/hero/PNG/Swordsman_lvl1/Without_shadow/Swordsman_lvl1_Run_without_shadow.png"),
+            *Path("game-assets/monsters/monster-anim-pack/monster-anim-pack/sheets").glob("*.png"),
+            Path("extracted/rocks-pack/PNG/Objects_separately/Rock1_1.png"),
+            Path("extracted/ruins-pack/PNG/Assets/Brown_ruins1.png"),
+          ]
+          missing = [str(p) for p in paths if not p.is_file()]
+          if missing:
+              raise SystemExit("Missing sprites: " + ", ".join(missing))
+          for path in paths:
+              data = path.read_bytes()
+              if data[:8] != bytes.fromhex("89504e470d0a1a0a"):
+                  raise SystemExit("Invalid PNG header: " + str(path))
+              width, height = struct.unpack(">II", data[16:24])
+              if width <= 0 or height <= 0:
+                  raise SystemExit("Invalid PNG dimensions: " + str(path))
+          print("Validated PNG files:", len(paths))
+          PY
