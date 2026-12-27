@@ -1,0 +1,118 @@
+name: Download free adventure world packs
+
+on:
+  push:
+    branches:
+      - godot-native-adventure
+    paths:
+      - .github/workflows/download-world-packs.yml
+
+permissions:
+  contents: write
+
+jobs:
+  download-packs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Godot game branch
+        uses: actions/checkout@v4
+        with:
+          ref: godot-native-adventure
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download free official CC0 packs
+        run: |
+          mkdir -p "$RUNNER_TEMP/world-packs"
+          npx --yes itchio-downloader@1.3.0 --url "https://colefoster.itch.io/voxel-dungeon-pack" --downloadDirectory "$RUNNER_TEMP/world-packs/dungeon"
+          npx --yes itchio-downloader@1.3.0 --url "https://colefoster.itch.io/voxel-forest-ruins-pack" --downloadDirectory "$RUNNER_TEMP/world-packs/forest"
+          find "$RUNNER_TEMP/world-packs" -type f -printf '%p\t%s bytes\n'
+
+      - name: Inspect package layouts before safe extraction
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import zipfile, json
+          root=Path(__import__("os").environ["RUNNER_TEMP"])/"world-packs"
+          for archive in sorted(root.rglob("*.zip")):
+              with zipfile.ZipFile(archive) as z:
+                  names=z.namelist()
+                  print("\nARCHIVE",archive.name,"bytes",archive.stat().st_size,"entries",len(names))
+                  roots={}
+                  for n in names:
+                      p=n.strip("/").split("/")
+                      if p and p[0]: roots[p[0]]=roots.get(p[0],0)+1
+                  print("ROOTS",json.dumps(roots,ensure_ascii=False))
+                  interesting=[n for n in names if n.lower().endswith((".tres",".tscn",".tmx",".tsx",".json",".gd",".png"))]
+                  print("SAMPLES")
+                  for n in interesting[:110]: print(n)
+          PY
+
+      - name: Preserve original archives
+        run: |
+          mkdir -p uploads/free-cc0-world-packs
+          find "$RUNNER_TEMP/world-packs" -type f -name '*.zip' -print0 | while IFS= read -r -d '' file; do
+            if echo "$file" | grep -qi dungeon; then name="voxel-dungeon-original.zip"; else name="voxel-forest-ruins-original.zip"; fi
+            cp "$file" "uploads/free-cc0-world-packs/$name"
+          done
+
+      - name: Extract game assets without previews and individual-frame duplication
+        run: |
+          python - <<'PY'
+          from pathlib import Path, PurePosixPath
+          import zipfile, shutil, json
+          root=Path(__import__("os").environ["RUNNER_TEMP"])/"world-packs"
+          dest_root=Path("game-android/assets/world-packs")
+          dest_root.mkdir(parents=True,exist_ok=True)
+          summary={}
+          archives=sorted(root.rglob("*.zip"))
+          for archive in archives:
+              is_dungeon="dungeon" in str(archive).lower()
+              slug="voxel-dungeon" if is_dungeon else "voxel-forest-ruins"
+              dest=dest_root/slug
+              if dest.exists(): shutil.rmtree(dest)
+              dest.mkdir(parents=True)
+              copied=[]
+              total=0
+              with zipfile.ZipFile(archive) as z:
+                  infos=z.infolist()
+                  if len(infos)>15000: raise SystemExit(f"Refusing unusually large archive: {len(infos)} entries")
+                  for info in infos:
+                      if info.is_dir(): continue
+                      name=info.filename.replace("\\","/")
+                      rel=PurePosixPath(name)
+                      if rel.is_absolute() or ".." in rel.parts: continue
+                      low=name.lower()
+                      if any(part in low for part in ("/preview/","/previews/","/gif/")) or low.endswith((".gif",".aseprite",".ase")):
+                          continue
+                      if low.startswith("__macosx/") or rel.name.startswith("._") or rel.name==".ds_store":
+                          continue
+                      if info.file_size>16*1024*1024 or total+info.file_size>120*1024*1024:
+                          continue
+                      # Retain all PNG/JSON/Tiled/Godot data plus licence and documentation; skip video and design-source clutter.
+                      keep=low.endswith((".png",".json",".tres",".tscn",".tmx",".tsx",".gd",".cfg",".txt",".md",".godot",".import",".svg"))
+                      if not keep: continue
+                      target=dest.joinpath(*rel.parts)
+                      target.parent.mkdir(parents=True,exist_ok=True)
+                      with z.open(info) as src, open(target,"wb") as out: shutil.copyfileobj(src,out)
+                      total+=info.file_size
+                      copied.append(target.relative_to(dest).as_posix())
+              summary[slug]={"source":archive.name,"archive_bytes":archive.stat().st_size,"files":len(copied),"bytes_extracted":total,
+                "png":sum(x.lower().endswith(".png") for x in copied),
+                "json":sum(x.lower().endswith(".json") for x in copied),
+                "godot_resources":sum(x.lower().endswith((".tres",".tscn")) for x in copied),
+                "tiled_maps":sum(x.lower().endswith((".tmx",".tsx")) for x in copied)}
+              (dest/"IMPORT_INFO.json").write_text(json.dumps(summary[slug],ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
+          PY
+
+      - name: Commit imported CC0 world packs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add game-android/assets/world-packs uploads/free-cc0-world-packs
+          git commit -m "Add free CC0 dungeon and forest ruins world packs"
+          git push origin godot-native-adventure
