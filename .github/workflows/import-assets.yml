@@ -150,7 +150,7 @@ jobs:
           for p in image_files:
               data = p.read_bytes()
               width = height = None
-              if len(data) >= 24 and data[:8] == b"\\x89PNG\\r\\n\\x1a\\n":
+              if len(data) >= 24 and data[:8].hex() == "89504e470d0a1a0a":
                   width, height = struct.unpack(">II", data[16:24])
               dimensions[p.name] = {"width": width, "height": height, "bytes": len(data)}
               folder = root / image_destinations[p.name]
