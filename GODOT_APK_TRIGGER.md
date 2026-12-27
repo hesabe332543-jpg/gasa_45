@@ -3,3 +3,5 @@ Build a debug Android APK for the native Godot game.
 Start native Android APK export.
 
 Retry Android APK export using the corrected Android SDK setup.
+
+Retry APK export after correcting Godot template installation.
