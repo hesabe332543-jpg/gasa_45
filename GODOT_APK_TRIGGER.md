@@ -9,3 +9,5 @@ Retry APK export after correcting Godot template installation.
 Retry Android export with ETC2 ASTC enabled.
 
 Retry APK export with default non-Gradle SDK settings.
+
+Retry APK export with project-relative output path.
