@@ -41,16 +41,14 @@ jobs:
           curl -L --fail --retry 3 -o "$RUNNER_TEMP/templates.tpz" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz"
           mkdir -p "$RUNNER_TEMP/template-unpacked"
           unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/template-unpacked"
-          TEMPLATE_ZIP="$(find "$RUNNER_TEMP/template-unpacked" -type f -name 'templates.zip' -print -quit)"
+          DEBUG_TEMPLATE="$(find "$RUNNER_TEMP/template-unpacked" -type f -name 'android_debug.apk' -print -quit)"
+          test -n "$DEBUG_TEMPLATE"
+          TEMPLATE_DIR="$(dirname "$DEBUG_TEMPLATE")"
           INSTALL_DIR="$HOME/.local/share/godot/export_templates/4.8.stable"
           mkdir -p "$INSTALL_DIR"
-          if [ -n "$TEMPLATE_ZIP" ]; then
-            unzip -q "$TEMPLATE_ZIP" -d "$INSTALL_DIR"
-          else
-            cp -a "$RUNNER_TEMP/template-unpacked/." "$INSTALL_DIR/"
-          fi
-          test -f "$INSTALL_DIR/android_debug.apk"
-          test -f "$INSTALL_DIR/android_release.apk"
+          cp -a "$TEMPLATE_DIR/." "$INSTALL_DIR/"
+          test -s "$INSTALL_DIR/android_debug.apk"
+          test -s "$INSTALL_DIR/android_release.apk"
 
       - name: Configure Godot Android SDK paths and debug signing
         run: |
