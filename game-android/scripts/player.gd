@@ -47,7 +47,7 @@ func _build_animations() -> void:
 	for action in ["idle", "run", "attack", "hurt", "death"]:
 		var image: Texture2D = load(SHEET_PATHS[action])
 		for direction in ["down", "left", "right", "up"]:
-			var animation_name := action + "_" + direction
+			var animation_name: String = action + "_" + direction
 			frames.add_animation(animation_name)
 			frames.set_animation_loop(animation_name, action in ["idle", "run"])
 			frames.set_animation_speed(animation_name, 9.0 if action == "run" else 12.0)
