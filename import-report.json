@@ -1,0 +1,106 @@
+{
+  "archive1": {
+    "archive": "لي لعبه ثنائيه الابعاد  الابعاد .zip",
+    "entries": 171,
+    "extracted": 169,
+    "skipped": [],
+    "extensions": {
+      ".txt": 2,
+      ".png": 165,
+      ".psd": 1,
+      ".pdf": 1
+    },
+    "top_folders": {
+      "License.txt": 1,
+      "PNG": 164,
+      "readme.txt": 1,
+      "Rocks.psd": 1,
+      "COUPON.pdf": 1,
+      "COUPON.png": 1
+    },
+    "extracted_bytes": 5001564
+  },
+  "archive2": {
+    "archive": "لي لعبه ثنائيه الابعاد 2.zip",
+    "entries": 174,
+    "extracted": 169,
+    "skipped": [],
+    "extensions": {
+      ".txt": 2,
+      ".png": 165,
+      ".psd": 1,
+      ".pdf": 1
+    },
+    "top_folders": {
+      "License.txt": 1,
+      "PNG": 164,
+      "readme.txt": 1,
+      "Ruins.psd": 1,
+      "COUPON.pdf": 1,
+      "COUPON.png": 1
+    },
+    "extracted_bytes": 23171799
+  },
+  "images": {
+    "Citizen1_Walk_without_shadow.png": {
+      "width": null,
+      "height": null,
+      "bytes": 7646
+    },
+    "Decorative_cracks.png": {
+      "width": null,
+      "height": null,
+      "bytes": 25097
+    },
+    "Exterior.png": {
+      "width": null,
+      "height": null,
+      "bytes": 9725
+    },
+    "Fighter2_Walk_without_shadow.png": {
+      "width": null,
+      "height": null,
+      "bytes": 8147
+    },
+    "Flags_animation.png": {
+      "width": null,
+      "height": null,
+      "bytes": 2748
+    },
+    "Interior_objects.png": {
+      "width": null,
+      "height": null,
+      "bytes": 39148
+    },
+    "Mage1_without_shadow.png": {
+      "width": null,
+      "height": null,
+      "bytes": 11467
+    },
+    "Mage2_without_shadow.png": {
+      "width": null,
+      "height": null,
+      "bytes": 10124
+    },
+    "Mage3_without_shadow.png": {
+      "width": null,
+      "height": null,
+      "bytes": 11410
+    },
+    "Mage4_without_shadow.png": {
+      "width": null,
+      "height": null,
+      "bytes": 10225
+    },
+    "Walls_street.png": {
+      "width": null,
+      "height": null,
+      "bytes": 20133
+    },
+    "Windows_doors.png": {
+      "width": null,
+      "height": null,
+      "bytes": 29793
+    }
+  }
+}
