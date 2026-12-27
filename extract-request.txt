@@ -1,1 +1,0 @@
-Please extract uploads/20261227-180140/بطل .zip into extracted/hero using the repository workflow.
