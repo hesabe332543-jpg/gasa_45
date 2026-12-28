@@ -564,7 +564,7 @@ func _resource_arabic_name(resource_id: String) -> String:
 	return "غنيمة"
 
 func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector2, creature_id: String, pack_id: String, spawn_position: Vector2, enemy_level: int, boss: bool, area_name: String, counts_for_quest: bool) -> void:
-	experience += xp_reward
+	experience += xp_reward + int(round(float(xp_reward) * float(_building_level("guild")) * 0.05))
 	if area_name == "forest" and side_quests_accepted.has("hunt"):
 		side_quest_kills += 1
 	if counts_for_quest:
