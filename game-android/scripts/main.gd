@@ -18,8 +18,8 @@ var enemies: Array[AdventureEnemy] = []
 var current_area := "forest"
 var portal_position := Vector2(1390, 820)
 var enemies_defeated := 0
-var quest_goal := 10
-var dungeon_quest_goal := 10
+var quest_goal := 12
+var dungeon_quest_goal := 12
 var has_save := false
 var is_game_started := false
 
