@@ -1,1 +1,1 @@
-Run final headless validation for dodge protection, combat feedback, fireball targeting, autosave and all-boss dungeon progression.
+Run the final headless Godot validation after all current gameplay, UI, autosave and combat targeting changes.
