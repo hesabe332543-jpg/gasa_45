@@ -1,1 +1,1 @@
-Run headless Godot validation for save restoration, defeat recovery, skill cooldown UI, boss loot and mobile scrollable menus. Do not export an APK.
+Run headless Godot validation for the current full gameplay batch, including the forest boss gate. Do not create an APK.
