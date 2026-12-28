@@ -18,11 +18,11 @@ const BUILDING_POSITIONS := {
 	"smithy": Vector2(1140, 310),
 	"guild": Vector2(1340, 310),
 	"stone_mine": Vector2(300, 310),
-	"iron_mine": Vector2(520, 500),
-	"warehouse": Vector2(740, 500),
-	"barracks": Vector2(960, 500),
-	"market": Vector2(1180, 500),
-	"walls": Vector2(1380, 500)
+	"iron_mine": Vector2(460, 560),
+	"warehouse": Vector2(680, 560),
+	"barracks": Vector2(900, 560),
+	"market": Vector2(1120, 560),
+	"walls": Vector2(1340, 560)
 }
 const WORKER_JOBS := ["lumbermill", "quarry", "stone_mine", "iron_mine"]
 const PRODUCTION_INTERVAL := 30.0
@@ -345,9 +345,6 @@ func _add_world_collisions(area_name: String) -> void:
 	_add_solid_rect(Vector2(36, MAP_HEIGHT * TILE_SIZE * 0.5), Vector2(64, MAP_HEIGHT * TILE_SIZE))
 	_add_solid_rect(Vector2(MAP_WIDTH * TILE_SIZE - 36, MAP_HEIGHT * TILE_SIZE * 0.5), Vector2(64, MAP_HEIGHT * TILE_SIZE))
 	if area_name == "village":
-		_add_solid_rect(Vector2(270, 435), Vector2(145, 104))
-		_add_solid_rect(Vector2(490, 435), Vector2(170, 104))
-		_add_solid_rect(Vector2(1110, 435), Vector2(145, 104))
 		for building_id in BUILDING_IDS:
 			if _building_level(building_id) > 0 and building_id != "walls":
 				var building_position: Vector2 = BUILDING_POSITIONS[building_id]
@@ -377,10 +374,10 @@ func _add_solid_rect(center: Vector2, size: Vector2) -> void:
 
 func _add_village_characters() -> void:
 	_add_village_architecture()
-	_add_npc("Mage1_without_shadow.png", Vector2(360, 625), "التاجر الحكيم", Vector2(64, 52), 1.25, "merchant")
-	_add_npc("Mage2_without_shadow.png", Vector2(545, 625), "معلمة السحر", Vector2(64, 52), 1.25, "trainer")
-	_add_npc("Mage3_without_shadow.png", Vector2(790, 625), "حارسة الشفاء", Vector2(64, 52), 1.25, "healer")
-	_add_npc("Mage4_without_shadow.png", Vector2(1035, 625), "دليل الأطلال", Vector2(64, 52), 1.25, "guide")
+	_add_npc("Mage1_without_shadow.png", Vector2(360, 700), "التاجر الحكيم", Vector2(64, 52), 1.25, "merchant")
+	_add_npc("Mage2_without_shadow.png", Vector2(545, 700), "معلمة السحر", Vector2(64, 52), 1.25, "trainer")
+	_add_npc("Mage3_without_shadow.png", Vector2(790, 700), "حارسة الشفاء", Vector2(64, 52), 1.25, "healer")
+	_add_npc("Mage4_without_shadow.png", Vector2(1035, 700), "دليل الأطلال", Vector2(64, 52), 1.25, "guide")
 	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(610, 810), "حارس القرية", Vector2(32, 32), 1.5, "guard")
 	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(850, 810), "جامع الأعشاب", Vector2(32, 32), 1.5, "herbalist")
 	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(1110, 810), "المغامر العائد", Vector2(32, 32), 1.5, "adventurer")
@@ -402,13 +399,10 @@ func _add_village_characters() -> void:
 	_add_portal_marker(Vector2(780, 955), "ميدان القرية")
 
 func _add_village_architecture() -> void:
-	var exterior_path := "res://assets/village/Exterior.png"
-	if ResourceLoader.exists(exterior_path):
-		var exterior: Texture2D = load(exterior_path)
-		_add_atlas_prop(exterior, Rect2(0, 16, 160, 128), Vector2(270, 435), 1.05, 2)
-		_add_atlas_prop(exterior, Rect2(256, 16, 192, 128), Vector2(490, 435), 0.96, 2)
-		_add_atlas_prop(exterior, Rect2(0, 16, 160, 128), Vector2(1110, 435), 1.02, 2)
-		_add_atlas_prop(exterior, Rect2(164, 65, 95, 24), Vector2(380, 354), 1.0, 3)
+	_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/well.png", Vector2(780, 435), 2.4, 3)
+	_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/bench.png", Vector2(790, 760), 2.2, 3)
+	_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/tree_round.png", Vector2(178, 520), 3.0, 2)
+	_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/tree_round.png", Vector2(1432, 520), 3.0, 2)
 	var flags_path := "res://assets/village/Flags_animation.png"
 	if ResourceLoader.exists(flags_path):
 		var flags: Texture2D = load(flags_path)
@@ -416,6 +410,17 @@ func _add_village_architecture() -> void:
 		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(548, 360), 1.0, 3)
 		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(1110, 350), 1.0, 3)
 	_refresh_village_buildings()
+
+func _add_village_sprite_prop(texture_path: String, world_position: Vector2, scale_value: float, draw_layer: int) -> void:
+	if not ResourceLoader.exists(texture_path):
+		return
+	var decoration := Sprite2D.new()
+	decoration.texture = load(texture_path) as Texture2D
+	decoration.position = world_position
+	decoration.scale = Vector2.ONE * scale_value
+	decoration.z_index = draw_layer
+	decoration.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	world_root.add_child(decoration)
 
 func _add_atlas_prop(texture: Texture2D, region: Rect2, world_position: Vector2, scale_value: float, draw_layer: int) -> void:
 	var atlas := AtlasTexture.new()
@@ -1112,9 +1117,9 @@ func _interact_nearby_npc() -> void:
 
 func _add_house_resident(resident_level: int) -> void:
 	var positions := {
-		1: Vector2(445, 905),
-		2: Vector2(900, 905),
-		3: Vector2(1240, 905)
+		1: Vector2(445, 850),
+		2: Vector2(900, 850),
+		3: Vector2(1240, 850)
 	}
 	var names := {1: "ساكن جديد", 2: "حرفي جديد", 3: "مستكشف القرية"}
 	if resident_level < 1 or resident_level > 3:
@@ -1164,7 +1169,10 @@ func _refresh_village_buildings() -> void:
 		container.add_child(visual)
 		var label := Label.new()
 		label.text = _building_name(building_id) + (" — مخطط" if current_level == 0 else " — مستوى %d" % current_level)
-		label.position = position + Vector2(-86, -93)
+		var label_offset := Vector2(-86, -93)
+		if position.y >= 500.0:
+			label_offset = Vector2(-86, -93)
+		label.position = position + label_offset
 		label.size = Vector2(172, 24)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.add_theme_font_size_override("font_size", 12)
@@ -1816,7 +1824,7 @@ func _new_game() -> void:
 	ore = 0
 	crystals = 0
 	armor_tier = 0
-	village_buildings = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
+	village_buildings = {"house": 1, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
 	workers_by_job = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
 	production_timer = 0.0
 	soldiers = 0

@@ -1,9 +1,16 @@
 extends Node2D
 
 var fort_level := 0
+var tower_texture: Texture2D
 
 func configure(level: int) -> void:
 	fort_level = clampi(level, 0, 3)
+	queue_redraw()
+
+func _ready() -> void:
+	var tower_path := "res://assets/world-packs/pixel-village-cc0/buildings/belltower.png"
+	if ResourceLoader.exists(tower_path):
+		tower_texture = load(tower_path) as Texture2D
 	queue_redraw()
 
 func _draw() -> void:
@@ -25,8 +32,14 @@ func _draw() -> void:
 	draw_line(Vector2(834, 882), Vector2(834, 922), trim_color, 3.0)
 	if fort_level >= 2:
 		for tower_position in [Vector2(120, 145), Vector2(1416, 145), Vector2(120, 900), Vector2(1416, 900)]:
-			draw_rect(Rect2(tower_position.x - 18, tower_position.y - 20, 36, 42), wall_color.darkened(0.08), true)
-			draw_rect(Rect2(tower_position.x - 18, tower_position.y - 20, 36, 42), trim_color, false, 3.0)
+			if tower_texture != null:
+				var texture_size := tower_texture.get_size()
+				var tower_scale := minf(46.0 / texture_size.x, 82.0 / texture_size.y)
+				var tower_size := texture_size * tower_scale
+				draw_texture_rect(tower_texture, Rect2(tower_position + Vector2(-tower_size.x * 0.5, 18.0 - tower_size.y), tower_size), false)
+			else:
+				draw_rect(Rect2(tower_position.x - 18, tower_position.y - 20, 36, 42), wall_color.darkened(0.08), true)
+				draw_rect(Rect2(tower_position.x - 18, tower_position.y - 20, 36, 42), trim_color, false, 3.0)
 	if fort_level >= 3:
 		for tower_position in [Vector2(120, 145), Vector2(1416, 145), Vector2(120, 900), Vector2(1416, 900)]:
 			draw_colored_polygon(PackedVector2Array([

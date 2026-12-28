@@ -13,3 +13,10 @@ Do not export an APK. Do not treat headless validation as a physical Android pla
 Validation attempt after the building-cost indentation correction: 0676b8dfea52a6fa3fbd66acb838567cb9195a7f
 
 Explicit String typing fix for worker and companion animation names. Re-run the Godot parser and scene smoke test.
+
+Visual asset integration validation:
+- Pixel Village buildings are drawn for house, smithy, guild, warehouse and barracks.
+- Market stalls, mining carts, ore veins, timber props and watchtowers load from CC0 textures.
+- Workers show pickaxes while mining.
+- Town building rows do not collide with fixed residential art; a free starter cottage remains.
+- Check decoration paths are optional and procedural fallback stays available.
