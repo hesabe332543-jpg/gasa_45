@@ -32,6 +32,7 @@ var mana := 60
 var attack_timer := 0.0
 var speed_boost_timer := 0.0
 var hurt_timer := 0.0
+var invulnerability_timer := 0.0
 var is_dead := false
 
 func _ready() -> void:
@@ -73,6 +74,11 @@ func _physics_process(delta: float) -> void:
 		return
 	attack_timer = maxf(0.0, attack_timer - delta)
 	hurt_timer = maxf(0.0, hurt_timer - delta)
+	invulnerability_timer = maxf(0.0, invulnerability_timer - delta)
+	if invulnerability_timer > 0.0:
+		sprite.modulate.a = 0.58 if int(invulnerability_timer * 18.0) % 2 == 0 else 1.0
+	else:
+		sprite.modulate.a = 1.0
 	speed_boost_timer = maxf(0.0, speed_boost_timer - delta)
 	speed_multiplier = 1.55 if speed_boost_timer > 0.0 else 1.0
 
@@ -122,7 +128,7 @@ func try_attack() -> void:
 	attack_started.emit()
 
 func receive_damage(amount: int) -> void:
-	if is_dead:
+	if is_dead or invulnerability_timer > 0.0:
 		return
 	var final_damage: int = maxi(1, amount - armor)
 	health = maxi(0, health - final_damage)
@@ -152,3 +158,6 @@ func spend_mana(amount: int) -> bool:
 
 func boost_speed(seconds: float = 1.2) -> void:
 	speed_boost_timer = maxf(speed_boost_timer, seconds)
+
+func grant_invulnerability(seconds: float = 0.65) -> void:
+	invulnerability_timer = maxf(invulnerability_timer, seconds)
