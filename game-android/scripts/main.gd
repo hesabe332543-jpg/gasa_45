@@ -1041,6 +1041,226 @@ func _interact_nearby_npc() -> void:
 	active_npc_id = nearby_npc_id
 	_show_panel("npc")
 
+func _building_level(building_id: String) -> int:
+	return int(village_buildings.get(building_id, 0))
+
+func _building_name(building_id: String) -> String:
+	match building_id:
+		"lumbermill": return "منشرة الأخشاب"
+		"quarry": return "مقلع الحجارة"
+		"smithy": return "الحدادة"
+		"guild": return "نقابة المغامرين"
+	return "مبنى"
+
+func _refresh_village_buildings() -> void:
+	if world_root == null or not is_instance_valid(world_root):
+		return
+	var old_container := world_root.get_node_or_null("VillageBuildVisuals")
+	if old_container != null:
+		world_root.remove_child(old_container)
+		old_container.free()
+	var container := Node2D.new()
+	container.name = "VillageBuildVisuals"
+	world_root.add_child(container)
+	for building_id in BUILDING_IDS:
+		var current_level := _building_level(building_id)
+		var position: Vector2 = BUILDING_POSITIONS[building_id]
+		var visual: Node2D = VILLAGE_BUILDING_SCRIPT.new()
+		visual.name = "Building_" + building_id
+		visual.position = position
+		visual.z_index = 2
+		visual.call("configure", building_id, current_level)
+		container.add_child(visual)
+		var label := Label.new()
+		label.text = _building_name(building_id) + (" — مخطط" if current_level == 0 else " — مستوى %d" % current_level)
+		label.position = position + Vector2(-86, -93)
+		label.size = Vector2(172, 24)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", 12)
+		label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.68))
+		label.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.02, 0.95))
+		label.add_theme_constant_override("shadow_offset_x", 1)
+		label.add_theme_constant_override("shadow_offset_y", 2)
+		label.z_index = 7
+		container.add_child(label)
+
+func _ensure_blacksmith_npc() -> void:
+	for npc_data in npc_interactions:
+		if String(npc_data.get("id", "")) == "blacksmith":
+			return
+	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(1230, 810), "حداد القرية", Vector2(32, 32), 1.5, "blacksmith")
+
+func _open_buildings_panel() -> void:
+	_show_panel("buildings")
+
+func _building_cost(building_id: String, next_level: int) -> Dictionary:
+	match building_id:
+		"lumbermill":
+			match next_level:
+				1: return {"wood": 12, "stone": 6, "ore": 2, "gold": 45}
+				2: return {"wood": 20, "stone": 12, "ore": 5, "gold": 100}
+				3: return {"wood": 32, "stone": 22, "ore": 10, "crystals": 2, "gold": 180}
+		"quarry":
+			match next_level:
+				1: return {"wood": 8, "stone": 8, "ore": 2, "gold": 40}
+				2: return {"wood": 16, "stone": 18, "ore": 6, "gold": 100}
+				3: return {"wood": 26, "stone": 30, "ore": 12, "crystals": 2, "gold": 190}
+		"smithy":
+			match next_level:
+				1: return {"wood": 10, "stone": 12, "ore": 6, "gold": 80}
+				2: return {"wood": 20, "stone": 22, "ore": 12, "crystals": 2, "gold": 170}
+				3: return {"wood": 30, "stone": 30, "ore": 20, "crystals": 5, "gold": 290}
+		"guild":
+			match next_level:
+				1: return {"wood": 16, "stone": 10, "ore": 4, "gold": 100}
+				2: return {"wood": 26, "stone": 20, "ore": 10, "crystals": 2, "gold": 210}
+				3: return {"wood": 36, "stone": 30, "ore": 16, "crystals": 5, "gold": 340}
+	return {}
+
+func _resource_amount(resource_id: String) -> int:
+	match resource_id:
+		"wood": return wood
+		"stone": return stone
+		"ore": return ore
+		"crystals": return crystals
+		"gold": return gold
+	return 0
+
+func _cost_description(cost: Dictionary) -> String:
+	var labels: Array[String] = []
+	for resource_id in ["wood", "stone", "ore", "crystals", "gold"]:
+		if cost.has(resource_id):
+			var resource_name := "ذهب" if resource_id == "gold" else ("خشب" if resource_id == "wood" else ("حجر" if resource_id == "stone" else ("حديد" if resource_id == "ore" else "بلورات")))
+			labels.append("%d %s" % [int(cost[resource_id]), resource_name])
+	return " / ".join(labels)
+
+func _can_afford_cost(cost: Dictionary) -> bool:
+	for resource_id in cost.keys():
+		if _resource_amount(String(resource_id)) < int(cost[resource_id]):
+			return false
+	return true
+
+func _pay_cost(cost: Dictionary) -> void:
+	for resource_id in cost.keys():
+		var key := String(resource_id)
+		var amount := int(cost[resource_id])
+		match key:
+			"wood": wood -= amount
+			"stone": stone -= amount
+			"ore": ore -= amount
+			"crystals": crystals -= amount
+			"gold": gold -= amount
+
+func _building_unlock_reason(building_id: String, next_level: int) -> String:
+	if building_id == "smithy" and _building_level("quarry") < next_level:
+		return "يتطلب مقلع الحجارة مستوى %d" % next_level
+	if building_id == "guild":
+		if _building_level("smithy") < 1:
+			return "يتطلب بناء الحدادة أولاً"
+		if next_level == 2 and level < 3:
+			return "يتطلب مستوى بطل 3"
+		if next_level == 3 and level < 5:
+			return "يتطلب مستوى بطل 5"
+	return ""
+
+func _add_building_menu(parent: VBoxContainer) -> void:
+	parent.add_child(_make_label("المخزون: خشب %d | حجر %d | حديد %d | بلورات %d | ذهب %d" % [wood, stone, ore, crystals, gold], 14, Color(0.93, 0.85, 0.66)))
+	for building_id in BUILDING_IDS:
+		var current_level := _building_level(building_id)
+		var next_level := current_level + 1
+		if current_level >= 3:
+			var complete_button := _add_ui_button(parent, _building_name(building_id) + " — الحد الأقصى", Callable(self, "_open_buildings_panel"), Vector2(0, 44))
+			complete_button.disabled = true
+			continue
+		var cost := _building_cost(building_id, next_level)
+		var requirement := _building_unlock_reason(building_id, next_level)
+		var title := ("بناء " if current_level == 0 else "ترقية ") + _building_name(building_id) + " إلى المستوى %d" % next_level
+		var button := _add_ui_button(parent, title + " — " + _cost_description(cost), Callable(self, "_build_or_upgrade_building").bind(building_id), Vector2(0, 48))
+		button.disabled = requirement != "" or not _can_afford_cost(cost)
+		var detail := requirement if requirement != "" else ("المواد غير كافية" if not _can_afford_cost(cost) else "متاح للبناء")
+		parent.add_child(_make_label(detail, 12, Color(0.75, 0.84, 0.75)))
+
+func _build_or_upgrade_building(building_id: String) -> void:
+	if building_id not in BUILDING_IDS:
+		return
+	var next_level := _building_level(building_id) + 1
+	if next_level > 3:
+		return
+	var requirement := _building_unlock_reason(building_id, next_level)
+	if requirement != "":
+		_show_toast(requirement)
+		return
+	var cost := _building_cost(building_id, next_level)
+	if not _can_afford_cost(cost):
+		_show_toast("لا تملك المواد الكافية لهذا البناء")
+		return
+	_pay_cost(cost)
+	village_buildings[building_id] = next_level
+	_refresh_village_buildings()
+	if building_id == "smithy":
+		_ensure_blacksmith_npc()
+	_apply_player_stats()
+	_attach_equipment_visual()
+	_save_game(false)
+	_show_panel("buildings")
+
+func _armor_defense_for_tier(tier: int) -> int:
+	match tier:
+		1: return 1
+		2: return 3
+		3: return 5
+	return 0
+
+func _armor_name(tier: int) -> String:
+	match tier:
+		1: return "درع جلدي"
+		2: return "درع حديدي"
+		3: return "درع بلوري"
+	return "ملابس البداية"
+
+func _armor_cost(tier: int) -> Dictionary:
+	match tier:
+		1: return {"wood": 6, "stone": 4, "ore": 3, "gold": 60}
+		2: return {"wood": 10, "stone": 10, "ore": 8, "crystals": 2, "gold": 130}
+		3: return {"wood": 18, "stone": 16, "ore": 14, "crystals": 5, "gold": 260}
+	return {}
+
+func _add_armor_actions(parent: VBoxContainer) -> void:
+	parent.add_child(_make_label("الدرع الحالي: " + _armor_name(armor_tier) + " — الحدادة مستوى %d" % _building_level("smithy"), 14, Color(0.83, 0.91, 1.0)))
+	for tier in range(1, 4):
+		var cost := _armor_cost(tier)
+		var title := "صناعة " + _armor_name(tier) + " (+" + str(_armor_defense_for_tier(tier)) + " دفاع)"
+		var button := _add_ui_button(parent, title + " — " + _cost_description(cost), Callable(self, "_craft_armor").bind(tier), Vector2(0, 48))
+		button.disabled = armor_tier >= tier or _building_level("smithy") < tier or tier != armor_tier + 1 or not _can_afford_cost(cost)
+		var detail := "افتح مستوى الحدادة %d" % tier if _building_level("smithy") < tier else ("هذا الدرع مجهز أو تم تجاوزه" if armor_tier >= tier else ("تحتاج إلى الدرع السابق أولاً" if tier != armor_tier + 1 else ("المواد غير كافية" if not _can_afford_cost(cost) else "متاح للصناعة")))
+		parent.add_child(_make_label(detail, 12, Color(0.75, 0.84, 0.75)))
+
+func _craft_armor(tier: int) -> void:
+	if tier < 1 or tier > 3 or tier != armor_tier + 1 or _building_level("smithy") < tier:
+		return
+	var cost := _armor_cost(tier)
+	if not _can_afford_cost(cost):
+		_show_toast("لا تملك المواد الكافية لصناعة الدرع")
+		return
+	_pay_cost(cost)
+	armor_tier = tier
+	_apply_player_stats()
+	_attach_equipment_visual()
+	_save_game(false)
+	_show_panel("npc")
+	_show_toast("جهزت " + _armor_name(tier) + " — أصبح مظهرك أقوى!")
+
+func _attach_equipment_visual() -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var visual := player.get_node_or_null("EquipmentVisual")
+	if visual == null:
+		visual = EQUIPMENT_VISUAL_SCRIPT.new()
+		visual.name = "EquipmentVisual"
+		visual.z_index = 5
+		player.add_child(visual)
+	visual.call("set_tier", armor_tier)
+
 func _npc_title(npc_id: String) -> String:
 	match npc_id:
 		"merchant": return "التاجر الحكيم"
