@@ -10,6 +10,8 @@ func configure(id: String, level: int) -> void:
 
 func _palette() -> Dictionary:
 	match building_id:
+		"house":
+			return {"wall": Color(0.72, 0.57, 0.38), "roof": Color(0.48, 0.22, 0.17), "trim": Color(0.95, 0.78, 0.48), "sign": Color(0.88, 0.62, 0.32)}
 		"lumbermill":
 			return {"wall": Color(0.58, 0.36, 0.19), "roof": Color(0.32, 0.19, 0.11), "trim": Color(0.91, 0.66, 0.32), "sign": Color(0.78, 0.52, 0.22)}
 		"quarry":
