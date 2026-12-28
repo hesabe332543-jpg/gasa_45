@@ -604,7 +604,40 @@ func _check_level_up() -> void:
 			player.max_mana += 5
 			player.restore_health(8)
 			player.restore_mana(5)
+			_spawn_visual_fx("level_up", player.global_position + Vector2(0, -24), 8, 0.09, 1.35)
+			_show_toast("ارتفع مستواك! المستوى %d" % level)
 		threshold = 45 + level * 35
+
+func _spawn_visual_fx(effect_name: String, world_position: Vector2, frame_count: int, frame_duration: float, scale_value: float = 1.0) -> void:
+	if world_root == null or not is_instance_valid(world_root) or frame_count <= 0:
+		return
+	var sheet_path := "res://assets/world-packs/voxel-dungeon/fx/sheets/" + effect_name + "_play.png"
+	if not ResourceLoader.exists(sheet_path):
+		return
+	var texture: Texture2D = load(sheet_path)
+	if texture == null or texture.get_width() % frame_count != 0:
+		return
+	var frame_width := float(texture.get_width()) / float(frame_count)
+	var frames := SpriteFrames.new()
+	frames.add_animation("play")
+	frames.set_animation_loop("play", false)
+	frames.set_animation_speed("play", 1.0 / maxf(0.03, frame_duration))
+	for frame_index in range(frame_count):
+		var atlas := AtlasTexture.new()
+		atlas.atlas = texture
+		atlas.region = Rect2(frame_width * float(frame_index), 0.0, frame_width, float(texture.get_height()))
+		frames.add_frame("play", atlas, frame_duration)
+	var effect := AnimatedSprite2D.new()
+	effect.name = "FX_" + effect_name
+	effect.sprite_frames = frames
+	effect.animation = "play"
+	effect.scale = Vector2.ONE * scale_value
+	effect.z_index = 12
+	effect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	world_root.add_child(effect)
+	effect.global_position = world_position
+	effect.animation_finished.connect(effect.queue_free)
+	effect.play("play")
 
 func _on_player_attack() -> void:
 	if player == null:
@@ -625,6 +658,8 @@ func _on_player_attack() -> void:
 			closest_distance = distance
 			closest_enemy = enemy
 	if closest_enemy != null:
+		_spawn_visual_fx("slash", closest_enemy.global_position, 4, 0.055, 1.15)
+		_spawn_visual_fx("hit_spark", closest_enemy.global_position, 5, 0.045, 1.10)
 		closest_enemy.take_damage(player.attack_power)
 
 func _on_player_died() -> void:
@@ -993,6 +1028,8 @@ func _cast_fireball() -> void:
 		_show_toast("لا توجد مانا كافية")
 		return
 	fireball_cooldown = 3.5
+	_spawn_visual_fx("fireball", target_enemy.global_position, 4, 0.065, 1.65)
+	_spawn_visual_fx("hit_spark", target_enemy.global_position, 5, 0.045, 1.20)
 	target_enemy.take_damage(24 + bonus_attack * 2)
 	_show_toast("كرة نار! أصابت العدو")
 
@@ -1006,6 +1043,7 @@ func _cast_heal() -> void:
 		_show_toast("لا توجد مانا كافية")
 		return
 	heal_cooldown = 8.0
+	_spawn_visual_fx("heal", player.global_position + Vector2(0, -22), 8, 0.085, 1.18)
 	player.restore_health(45)
 	_show_toast("استعدت 45 نقطة صحة")
 
