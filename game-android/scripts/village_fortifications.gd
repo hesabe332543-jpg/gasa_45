@@ -16,8 +16,8 @@ func _draw() -> void:
 	_draw_horizontal_wall(138.0, 1398.0, 145.0, wall_height, wall_color, trim_color)
 	_draw_vertical_wall(120.0, 150.0, 890.0, wall_height, wall_color, trim_color)
 	_draw_vertical_wall(1416.0, 150.0, 890.0, wall_height, wall_color, trim_color)
-	_draw_horizontal_wall(138.0, 500.0, 900.0, wall_height, wall_color, trim_color)
-	_draw_horizontal_wall(1036.0, 1398.0, 900.0, wall_height, wall_color, trim_color)
+	_draw_horizontal_wall(120.0, 660.0, 900.0, wall_height, wall_color, trim_color)
+	_draw_horizontal_wall(876.0, 1416.0, 900.0, wall_height, wall_color, trim_color)
 	# Gate leaves and a path marker.
 	draw_rect(Rect2(700, 880, 34, 40), wall_color.lightened(0.12), true)
 	draw_rect(Rect2(800, 880, 34, 40), wall_color.lightened(0.12), true)

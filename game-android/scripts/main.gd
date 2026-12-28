@@ -349,7 +349,7 @@ func _add_world_collisions(area_name: String) -> void:
 		_add_solid_rect(Vector2(490, 435), Vector2(170, 104))
 		_add_solid_rect(Vector2(1110, 435), Vector2(145, 104))
 		for building_id in BUILDING_IDS:
-			if _building_level(building_id) > 0:
+			if _building_level(building_id) > 0 and building_id != "walls":
 				var building_position: Vector2 = BUILDING_POSITIONS[building_id]
 				_add_solid_rect(building_position + Vector2(0, -10), Vector2(96, 58))
 		if _building_level("walls") > 0:
@@ -393,7 +393,7 @@ func _add_village_characters() -> void:
 	if _building_level("market") > 0:
 		_ensure_service_npc("market_vendor", "Citizen1_Walk_without_shadow.png", Vector2(350, 810), "تاجر السوق")
 	if _building_level("warehouse") > 0:
-		_ensure_service_npc("warehouse_keeper", "Citizen1_Walk_without_shadow.png", Vector2(780, 810), "أمين المخزن")
+		_ensure_service_npc("warehouse_keeper", "Citizen1_Walk_without_shadow.png", Vector2(930, 700), "أمين المخزن")
 	if _building_level("barracks") > 0:
 		_ensure_service_npc("barracks_captain", "Fighter2_Walk_without_shadow.png", Vector2(1280, 700), "قائد الثكنة")
 	_refresh_village_workers()
@@ -1047,7 +1047,7 @@ func _show_panel(kind: String) -> void:
 			body.add_child(_make_label("خشب %d | حجر %d | حديد %d | أعشاب %d | بلورات %d" % [wood, stone, ore, herbs, crystals], 14, Color(0.88, 0.85, 0.75)))
 			_add_ui_button(body, "إدارة المباني والعمال", Callable(self, "_open_buildings_panel"), Vector2(0, 42))
 		"barracks":
-			body.add_child(_make_label("قوة حراسة القرية: %d جندي. يرافقونك خارج القرية ويهاجمون الوحوش القريبة.", 14, Color(0.82, 0.90, 1.0)))
+			body.add_child(_make_label("قوة حراسة القرية: %d جندي. يرافقونك خارج القرية ويهاجمون الوحوش القريبة." % soldiers, 14, Color(0.82, 0.90, 1.0)))
 			body.add_child(_make_label("العدد الحالي: %d / %d" % [soldiers, _soldier_capacity()], 16, Color(1.0, 0.86, 0.52)))
 			_add_ui_button(body, "تجنيد جندي جديد", Callable(self, "_recruit_companion"), Vector2(0, 44))
 			_add_ui_button(body, "متجر النقابة", Callable(self, "_open_guild_shop"), Vector2(0, 42))
@@ -1176,7 +1176,8 @@ func _refresh_village_buildings() -> void:
 		container.add_child(label)
 	var old_fortifications := world_root.get_node_or_null("VillageFortifications")
 	if old_fortifications != null:
-		old_fortifications.queue_free()
+		world_root.remove_child(old_fortifications)
+		old_fortifications.free()
 	if _building_level("walls") > 0:
 		var fortifications: Node2D = FORTIFICATION_SCRIPT.new()
 		fortifications.name = "VillageFortifications"
@@ -1454,7 +1455,8 @@ func _refresh_village_workers() -> void:
 		return
 	var old := world_root.get_node_or_null("VillageWorkers")
 	if old != null:
-		old.queue_free()
+		world_root.remove_child(old)
+		old.free()
 	var container := Node2D.new()
 	container.name = "VillageWorkers"
 	world_root.add_child(container)
@@ -1763,6 +1765,10 @@ func _panel_subtitle(kind: String) -> String:
 	match kind:
 		"home": return "ابدأ من قرية الوادي، تعرف على سكانها، ثم انطلق للغابة والزنزانة."
 		"shop": return "اشتر جرعات ومعدات أفضل من التاجر الموجود في القرية."
+		"market": return "بيع الموارد الزائدة للسكان مقابل الذهب. الأسعار ثابتة وتظهر قبل البيع."
+		"guild_shop": return "متجر متخصص لتجنيد المقاتلين وشراء أختام القوة النادرة."
+		"warehouse": return "المخزن المركزي يحفظ موارد البناء والصناعة، وتزيد سعته مع الترقية."
+		"barracks": return "درّب الحراس وجهّز فرقة ترافقك في الغابة والزنزانة."
 		"skills": return "افتح المهارات باستخدام نقاط التطور التي تكسبها عند رفع المستوى."
 		"inventory": return "استخدم الجرعات أثناء الرحلة لاستعادة الصحة والمانا."
 		"settings": return "احفظ تقدمك وأوقف الأصوات أو أعد إلى القائمة."
