@@ -1,1 +1,1 @@
-Run headless validation for the final batched icon, enemy density, resource artwork, loot and combat balance changes.
+Run headless Godot validation after fixing the resource icon atlas type warning.
