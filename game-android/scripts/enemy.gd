@@ -29,6 +29,12 @@ var home_position := Vector2.ZERO
 var patrol_target := Vector2.ZERO
 var is_boss := false
 var is_dead := false
+var is_enraged := false
+var boss_attack_count := 0
+var special_attack_kind := ""
+var special_attack_position := Vector2.ZERO
+var special_attack_radius := 0.0
+var special_attack_damage := 0
 var is_stationary := false
 var is_ranged := false
 var pending_attack := false
@@ -49,6 +55,9 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 	pack_id = pack
 	target = player_target
 	is_boss = boss
+	is_enraged = false
+	boss_attack_count = 0
+	special_attack_kind = ""
 	home_position = global_position
 	patrol_target = home_position
 	rng.randomize()
@@ -371,6 +380,7 @@ func _begin_attack() -> void:
 	velocity = Vector2.ZERO
 	queue_redraw()
 	active_attack_action = "attack"
+	special_attack_kind = ""
 	if creature_id == "knight" and sprite.sprite_frames != null:
 		var quick_name := current_facing + "_attack_quick"
 		if sprite.sprite_frames.has_animation(quick_name) and rng.randf() < 0.28:
@@ -379,13 +389,42 @@ func _begin_attack() -> void:
 	var duration := quick_attack_duration if active_attack_action == "attack_quick" else attack_animation_duration
 	attack_timer = duration
 	attack_windup_timer = clampf(duration * (0.52 if is_boss or creature_id in ["golem", "ruin_golem", "golem_magma", "oak_treant"] else 0.40), 0.18, 0.72)
-	attack_cooldown = maxf(attack_interval, duration + 0.20)
+	if is_boss:
+		boss_attack_count += 1
+		if boss_attack_count % 3 == 0:
+			special_attack_position = target.global_position
+			match creature_id:
+				"ruin_golem", "golem":
+					special_attack_kind = "stone_slam"
+					special_attack_radius = 98.0
+					special_attack_damage = contact_damage + 5
+				"golem_magma":
+					special_attack_kind = "magma_burst"
+					special_attack_radius = 116.0
+					special_attack_damage = contact_damage + 7
+				"orc_chieftain":
+					special_attack_kind = "chieftain_cleave"
+					special_attack_radius = 78.0
+					special_attack_damage = contact_damage + 4
+			if special_attack_kind != "":
+				attack_timer = maxf(attack_timer, 1.20)
+				attack_windup_timer = maxf(attack_windup_timer, 0.88)
+	attack_cooldown = maxf(attack_interval, attack_timer + 0.20)
 	pending_attack = true
 	_play_state("attack")
 
 func _resolve_attack() -> void:
 	queue_redraw()
 	if target == null or not is_instance_valid(target) or not target.has_method("receive_damage"):
+		special_attack_kind = ""
+		return
+	if special_attack_kind != "":
+		var special_distance := target.global_position.distance_to(special_attack_position)
+		if special_distance <= special_attack_radius:
+			target.receive_damage(special_attack_damage)
+		_spawn_boss_impact()
+		special_attack_kind = ""
+		queue_redraw()
 		return
 	if is_ranged:
 		_launch_leaf_bolt(target)
@@ -393,6 +432,28 @@ func _resolve_attack() -> void:
 	var distance := global_position.distance_to(target.global_position)
 	if distance <= attack_range + 16.0:
 		target.receive_damage(contact_damage)
+
+func _spawn_boss_impact() -> void:
+	if get_parent() == null:
+		return
+	var burst := Node2D.new()
+	burst.name = "BossImpact"
+	burst.z_index = 9
+	get_parent().add_child(burst)
+	burst.global_position = special_attack_position
+	var points := PackedVector2Array()
+	for index in range(40):
+		var angle := TAU * float(index) / 40.0
+		points.append(Vector2(cos(angle), sin(angle)) * special_attack_radius)
+	var disc := Polygon2D.new()
+	disc.polygon = points
+	disc.color = Color(1.0, 0.23, 0.08, 0.30) if creature_id == "golem_magma" else Color(0.92, 0.67, 0.29, 0.26)
+	burst.add_child(disc)
+	var tween := burst.create_tween()
+	burst.scale = Vector2.ONE * 0.72
+	tween.tween_property(burst, "scale", Vector2.ONE * 1.18, 0.42)
+	tween.parallel().tween_property(disc, "modulate:a", 0.0, 0.42)
+	tween.finished.connect(burst.queue_free)
 
 func _launch_leaf_bolt(victim: Node2D) -> void:
 	if get_parent() == null:
@@ -472,6 +533,14 @@ func take_damage(amount: int) -> void:
 		return
 	_spawn_damage_number(amount)
 	health = maxi(0, health - amount)
+	if is_boss and not is_enraged and health > 0 and float(health) / float(max_health) <= 0.40:
+		is_enraged = true
+		move_speed *= 1.18
+		contact_damage += 4
+		attack_interval = maxf(1.45, attack_interval * 0.82)
+		if sprite.sprite_frames != null:
+			sprite.modulate = Color(1.0, 0.72, 0.62)
+		queue_redraw()
 	if health <= 0:
 		is_dead = true
 		pending_attack = false
@@ -514,3 +583,10 @@ func _draw() -> void:
 	if pending_attack and not is_ranged and target != null and is_instance_valid(target):
 		var warning_position := target.global_position - global_position
 		draw_arc(warning_position, 17.0, 0.0, TAU, 24, Color(1.0, 0.24, 0.16, 0.58), 2.0, true)
+	if pending_attack and special_attack_kind != "":
+		var special_local := to_local(special_attack_position)
+		var warning_color := Color(1.0, 0.20, 0.08, 0.20) if special_attack_kind == "magma_burst" else Color(1.0, 0.62, 0.18, 0.18)
+		draw_circle(special_local, special_attack_radius, warning_color)
+		draw_arc(special_local, special_attack_radius, 0.0, TAU, 48, Color(1.0, 0.28, 0.12, 0.90), 4.0, true)
+	if is_enraged:
+		draw_arc(Vector2.ZERO, 34.0, 0.0, TAU, 28, Color(1.0, 0.22, 0.12, 0.60), 2.0, true)
