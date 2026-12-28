@@ -777,12 +777,22 @@ func _show_panel(kind: String) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal_root.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(450, 510) if kind == "inventory" else Vector2(420, 390)
+	var viewport_size := get_viewport_rect().size
+	var panel_width := minf(450.0, viewport_size.x - 28.0)
+	var desired_height := 510.0 if kind == "inventory" else 430.0
+	var panel_height := minf(desired_height, viewport_size.y - 28.0)
+	panel.custom_minimum_size = Vector2(maxf(300.0, panel_width), maxf(260.0, panel_height))
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.12, 0.19, 0.15, 0.99), Color(0.78, 0.65, 0.38)))
 	center.add_child(panel)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
 	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 9)
-	panel.add_child(body)
+	scroll.add_child(body)
 
 	var title_text := "حكاية الوادي"
 	match kind:
