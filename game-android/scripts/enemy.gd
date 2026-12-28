@@ -8,30 +8,40 @@ signal defeated(gold_reward: int, xp_reward: int, death_position: Vector2)
 var creature_id := "goblin"
 var pack_id := "voxel-dungeon"
 var target: Node2D
-var max_health := 28
-var health := 28
-var move_speed := 56.0
+var max_health := 42
+var health := 42
+var move_speed := 54.0
 var contact_damage := 8
-var gold_reward := 5
-var xp_reward := 12
-var attack_range := 42.0
+var gold_reward := 12
+var xp_reward := 24
+var attack_range := 44.0
 var attack_cooldown := 0.0
-var attack_interval := 1.1
+var attack_interval := 1.5
 var attack_timer := 0.0
+var attack_windup_timer := 0.0
 var hurt_timer := 0.0
 var death_timer := 0.0
 var aggro_range := 220.0
-var leash_range := 420.0
+var leash_range := 390.0
 var patrol_radius := 62.0
 var patrol_timer := 0.0
 var home_position := Vector2.ZERO
 var patrol_target := Vector2.ZERO
 var is_boss := false
 var is_dead := false
+var is_stationary := false
+var is_ranged := false
+var pending_attack := false
 var current_state := "idle"
 var current_facing := "down"
+var active_attack_action := "attack"
+var attack_animation_duration := 0.82
+var quick_attack_duration := 0.48
+var hurt_animation_duration := 0.30
+var death_animation_duration := 0.90
 var _clip_anchor := Vector2(32, 58)
 var _clip_size := Vector2(64, 64)
+var _animation_durations: Dictionary = {}
 var rng := RandomNumberGenerator.new()
 
 func configure(id: String, pack: String, player_target: Node2D, level: int = 1, boss: bool = false) -> void:
@@ -43,111 +53,139 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 	patrol_target = home_position
 	rng.randomize()
 
-	max_health = (220 if boss else 30) + level * (45 if boss else 8)
-	health = max_health
-	gold_reward = 180 + level * 18 if boss else 9 + level * 4
-	xp_reward = 260 + level * 35 if boss else 16 + level * 6
-	leash_range = 520.0 if boss else 390.0
+	max_health = 38 + level * 8
+	move_speed = 54.0 + level * 1.5
+	contact_damage = 8 + level
+	attack_range = 44.0
+	aggro_range = 220.0
+	attack_interval = 1.5
+	is_stationary = false
+	is_ranged = false
 
 	match creature_id:
 		"moss_slime", "slime_green":
+			max_health = 26 + level * 8
 			move_speed = 42.0 + level * 1.5
-			contact_damage = 6 + level * 2
+			contact_damage = 7 + level
 			attack_range = 38.0
 			aggro_range = 175.0
-			attack_interval = 1.45
+			attack_interval = 1.55
 		"canopy_spider":
-			move_speed = 78.0 + level * 1.8
-			contact_damage = 8 + level * 2
+			max_health = 30 + level * 8
+			move_speed = 72.0 + level * 1.8
+			contact_damage = 7 + level
 			attack_range = 43.0
-			aggro_range = 245.0
-			attack_interval = 0.92
+			aggro_range = 235.0
+			attack_interval = 1.25
 		"oak_treant":
-			move_speed = 34.0 + level
-			contact_damage = 14 + level * 3
-			attack_range = 54.0
-			aggro_range = 190.0
-			attack_interval = 1.75
-		"grove_stag":
-			move_speed = 88.0 + level * 1.5
-			contact_damage = 10 + level * 2
-			attack_range = 48.0
-			aggro_range = 250.0
-			attack_interval = 1.10
-		"goblin":
-			move_speed = 62.0 + level * 2.0
-			contact_damage = 9 + level * 2
-			attack_range = 44.0
-			aggro_range = 220.0
-			attack_interval = 1.15
-		"ghost":
-			move_speed = 82.0 + level * 1.5
-			contact_damage = 11 + level * 2
-			attack_range = 46.0
-			aggro_range = 275.0
-			attack_interval = 0.95
-		"skeleton":
-			move_speed = 54.0 + level * 1.7
-			contact_damage = 12 + level * 2
-			attack_range = 47.0
-			aggro_range = 230.0
-			attack_interval = 1.30
-		"golem":
-			move_speed = 36.0 + level
-			contact_damage = 20 + level * 3
-			attack_range = 64.0
-			aggro_range = 325.0
-			attack_interval = 1.85
-		"ruin_golem", "golem_magma":
+			max_health = 64 + level * 12
 			move_speed = 31.0 + level
-			contact_damage = 25 + level * 4
+			contact_damage = 12 + level * 2
+			attack_range = 54.0
+			aggro_range = 185.0
+			attack_interval = 2.05
+		"grove_stag":
+			max_health = 42 + level * 9
+			move_speed = 84.0 + level * 1.5
+			contact_damage = 9 + level
+			attack_range = 48.0
+			aggro_range = 235.0
+			attack_interval = 1.40
+		"goblin":
+			max_health = 36 + level * 8
+			move_speed = 54.0 + level * 2.0
+			contact_damage = 8 + level
+			attack_range = 44.0
+			aggro_range = 210.0
+			attack_interval = 1.45
+		"ghost":
+			max_health = 38 + level * 8
+			move_speed = 70.0 + level * 1.5
+			contact_damage = 9 + level
+			attack_range = 46.0
+			aggro_range = 245.0
+			attack_interval = 1.55
+		"skeleton":
+			max_health = 44 + level * 9
+			move_speed = 48.0 + level * 1.7
+			contact_damage = 10 + level
+			attack_range = 47.0
+			aggro_range = 220.0
+			attack_interval = 1.60
+		"golem":
+			max_health = 84 + level * 14
+			move_speed = 32.0 + level
+			contact_damage = 15 + level * 2
+			attack_range = 62.0
+			aggro_range = 275.0
+			attack_interval = 2.30
+		"ruin_golem":
+			max_health = 230 + level * 22
+			move_speed = 29.0 + level
+			contact_damage = 18 + level * 2
+			attack_range = 70.0
+			aggro_range = 320.0
+			attack_interval = 2.45
+		"grove_watcher":
+			max_health = 58 + level * 10
+			move_speed = 0.0
+			contact_damage = 11 + level
+			attack_range = 170.0
+			aggro_range = 255.0
+			attack_interval = 1.85
+			is_stationary = true
+			is_ranged = true
+		"bat":
+			max_health = 28 + level * 7
+			move_speed = 86.0 + level * 2.0
+			contact_damage = 6 + level
+			attack_range = 39.0
+			aggro_range = 265.0
+			attack_interval = 1.05
+		"orc":
+			max_health = 50 + level * 10
+			move_speed = 50.0 + level
+			contact_damage = 11 + level
+			attack_range = 49.0
+			aggro_range = 230.0
+			attack_interval = 1.55
+		"knight":
+			max_health = 64 + level * 12
+			move_speed = 43.0 + level
+			contact_damage = 13 + level
+			attack_range = 52.0
+			aggro_range = 240.0
+			attack_interval = 1.80
+		"orc_chieftain":
+			max_health = 230 + level * 21
+			move_speed = 43.0 + level
+			contact_damage = 17 + level * 2
+			attack_range = 64.0
+			aggro_range = 330.0
+			attack_interval = 2.10
+		"golem_magma":
+			max_health = 270 + level * 22
+			move_speed = 29.0 + level
+			contact_damage = 20 + level * 2
 			attack_range = 72.0
 			aggro_range = 350.0
-			attack_interval = 2.0
-		"grove_watcher":
-			move_speed = 39.0 + level
-			contact_damage = 13 + level * 3
-			attack_range = 58.0
-			aggro_range = 240.0
-			attack_interval = 1.55
-		"bat":
-			move_speed = 96.0 + level * 2.0
-			contact_damage = 7 + level * 2
-			attack_range = 39.0
-			aggro_range = 280.0
-			attack_interval = 0.82
-		"orc":
-			move_speed = 57.0 + level
-			contact_damage = 15 + level * 3
-			attack_range = 50.0
-			aggro_range = 235.0
-			attack_interval = 1.35
-		"knight":
-			move_speed = 46.0 + level
-			contact_damage = 18 + level * 3
-			attack_range = 52.0
-			aggro_range = 250.0
-			attack_interval = 1.45
-		"orc_chieftain":
-			move_speed = 48.0 + level
-			contact_damage = 24 + level * 4
-			attack_range = 66.0
-			aggro_range = 330.0
-			attack_interval = 1.75
+			attack_interval = 2.55
 		_:
-			move_speed = 52.0 + level * 2.4
-			contact_damage = 7 + level * 2
-			attack_range = 42.0
-			aggro_range = 220.0
-			attack_interval = 1.15
+			max_health = 38 + level * 8
 
 	if boss:
-		move_speed = minf(move_speed, 43.0)
-		contact_damage = 22 + level * 3
-		attack_range = 62.0
-		aggro_range = 340.0
-		attack_interval = 1.8
+		max_health = maxi(max_health, 250 + level * 18)
+		gold_reward = 110 + level * 25
+		xp_reward = 180 + level * 35
+		leash_range = 540.0
+		aggro_range = maxf(aggro_range, 300.0)
+		attack_interval = maxf(attack_interval, 1.95)
+	else:
+		gold_reward = 8 + level * 4
+		xp_reward = 18 + level * 6
+		leash_range = 390.0
 
+	health = max_health
 	collision_layer = 4
 	collision_mask = 1
 	_build_creature_animations()
@@ -168,6 +206,7 @@ func _build_creature_animations() -> void:
 		frames.remove_animation("default")
 	var page_cache: Dictionary = {}
 	var clip_found := false
+	_animation_durations.clear()
 
 	for clip_key in parsed.get("animations", {}).keys():
 		if not String(clip_key).begins_with(creature_id + "_"):
@@ -177,7 +216,7 @@ func _build_creature_animations() -> void:
 		var action: String = String(meta.get("animation", "idle"))
 		if action in ["fly", "hop"]:
 			action = "walk"
-		elif action in ["slam", "roar", "cast", "attack_quick"]:
+		elif action in ["slam", "roar", "cast"]:
 			action = "attack"
 
 		var animation_name := facing + "_" + action
@@ -196,6 +235,7 @@ func _build_creature_animations() -> void:
 
 		var rects: Array = meta.get("rects", [])
 		var durations: Array = meta.get("frameDurationsMs", [])
+		var clip_duration := 0.0
 		for index in range(rects.size()):
 			var rect_values: Array = rects[index]
 			var frame_texture := AtlasTexture.new()
@@ -209,7 +249,11 @@ func _build_creature_animations() -> void:
 			var duration := 0.12
 			if index < durations.size():
 				duration = maxf(0.04, float(durations[index]) / 1000.0)
+			clip_duration += duration
 			frames.add_frame(animation_name, frame_texture, duration)
+
+		if facing == "down":
+			_animation_durations[action] = float(_animation_durations.get(action, 0.0)) + clip_duration
 
 		if not clip_found and rects.size() > 0:
 			_clip_size = Vector2(float(meta.get("w", 64)), float(meta.get("h", 64)))
@@ -222,6 +266,11 @@ func _build_creature_animations() -> void:
 		push_error("No animations found for creature: " + creature_id)
 		return
 
+	attack_animation_duration = maxf(0.42, float(_animation_durations.get("attack", 0.82)))
+	quick_attack_duration = maxf(0.30, float(_animation_durations.get("attack_quick", 0.48)))
+	hurt_animation_duration = maxf(0.18, float(_animation_durations.get("hurt", 0.30)))
+	death_animation_duration = maxf(0.60, float(_animation_durations.get("death", 0.90)))
+
 	sprite.sprite_frames = frames
 	sprite.position = Vector2(_clip_size.x * 0.5 - _clip_anchor.x, _clip_size.y * 0.5 - _clip_anchor.y)
 	var scale_factor := 0.92
@@ -231,6 +280,7 @@ func _build_creature_animations() -> void:
 		scale_factor = 1.22
 	sprite.scale = Vector2.ONE * scale_factor
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	active_attack_action = "attack"
 	_play_state("idle")
 
 func _physics_process(delta: float) -> void:
@@ -258,6 +308,12 @@ func _physics_process(delta: float) -> void:
 	if distance_from_home > leash_range:
 		current_state = "return"
 
+	if pending_attack:
+		attack_windup_timer -= delta
+		if attack_windup_timer <= 0.0:
+			pending_attack = false
+			_resolve_attack()
+
 	if hurt_timer > 0.0:
 		velocity = Vector2.ZERO
 		_play_state("hurt")
@@ -266,6 +322,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector2.ZERO
 		_play_state("attack")
 		return
+	active_attack_action = "attack"
 
 	if current_state == "return":
 		if distance_from_home <= 22.0:
@@ -282,19 +339,18 @@ func _physics_process(delta: float) -> void:
 
 	if distance <= aggro_range:
 		if distance > attack_range:
-			current_state = "chase"
-			velocity = to_player.normalized() * move_speed
-			move_and_slide()
-			_face_direction(to_player)
-			_play_state("walk")
+			if is_stationary:
+				velocity = Vector2.ZERO
+				current_state = "idle"
+				_play_state("idle")
+			else:
+				current_state = "chase"
+				velocity = to_player.normalized() * move_speed
+				move_and_slide()
+				_face_direction(to_player)
+				_play_state("walk")
 		elif attack_cooldown <= 0.0:
-			current_state = "attack"
-			velocity = Vector2.ZERO
-			attack_timer = 0.42 if is_boss else 0.32
-			attack_cooldown = attack_interval
-			_play_state("attack")
-			if target.has_method("receive_damage"):
-				target.receive_damage(contact_damage)
+			_begin_attack()
 		else:
 			velocity = Vector2.ZERO
 			current_state = "idle"
@@ -302,8 +358,61 @@ func _physics_process(delta: float) -> void:
 	else:
 		if current_state == "chase" or current_state == "attack":
 			current_state = "return" if distance_from_home > 105.0 else "patrol"
-		if current_state == "idle" or current_state == "patrol":
+		if is_stationary:
+			velocity = Vector2.ZERO
+			_play_state("idle")
+		elif current_state == "idle" or current_state == "patrol":
 			_patrol(delta)
+
+func _begin_attack() -> void:
+	current_state = "attack"
+	velocity = Vector2.ZERO
+	active_attack_action = "attack"
+	if creature_id == "knight" and sprite.sprite_frames != null:
+		var quick_name := current_facing + "_attack_quick"
+		if sprite.sprite_frames.has_animation(quick_name) and rng.randf() < 0.28:
+			active_attack_action = "attack_quick"
+
+	var duration := quick_attack_duration if active_attack_action == "attack_quick" else attack_animation_duration
+	attack_timer = duration
+	attack_windup_timer = clampf(duration * (0.52 if is_boss or creature_id in ["golem", "ruin_golem", "golem_magma", "oak_treant"] else 0.40), 0.18, 0.72)
+	attack_cooldown = maxf(attack_interval, duration + 0.20)
+	pending_attack = true
+	_play_state("attack")
+
+func _resolve_attack() -> void:
+	if target == null or not is_instance_valid(target) or not target.has_method("receive_damage"):
+		return
+	if is_ranged:
+		_launch_leaf_bolt(target)
+		return
+	var distance := global_position.distance_to(target.global_position)
+	if distance <= attack_range + 16.0:
+		target.receive_damage(contact_damage)
+
+func _launch_leaf_bolt(victim: Node2D) -> void:
+	if get_parent() == null:
+		return
+	var destination := victim.global_position + Vector2(0, -18)
+	var bolt := Node2D.new()
+	bolt.name = "LeafBolt"
+	bolt.z_index = 8
+	get_parent().add_child(bolt)
+	bolt.global_position = global_position + Vector2(0, -_clip_size.y * 0.35)
+	var leaf := Polygon2D.new()
+	leaf.polygon = PackedVector2Array([
+		Vector2(0, -8), Vector2(5, -1), Vector2(0, 8), Vector2(-5, 1)
+	])
+	leaf.color = Color(0.53, 0.91, 0.34)
+	bolt.add_child(leaf)
+	var tween := bolt.create_tween()
+	tween.tween_property(bolt, "global_position", destination, 0.42)
+	tween.finished.connect(func() -> void:
+		if is_instance_valid(victim) and victim.global_position.distance_to(destination) <= 44.0 and victim.has_method("receive_damage"):
+			victim.receive_damage(contact_damage)
+		if is_instance_valid(bolt):
+			bolt.queue_free()
+	)
 
 func _patrol(delta: float) -> void:
 	if patrol_timer <= 0.0 or global_position.distance_to(patrol_target) < 9.0:
@@ -334,16 +443,25 @@ func _face_direction(direction: Vector2) -> void:
 func _play_state(action: String) -> void:
 	if sprite.sprite_frames == null:
 		return
-	var animation_name := current_facing + "_" + action
+	var resolved_action := action
+	if action == "attack":
+		resolved_action = active_attack_action
+	var animation_name := current_facing + "_" + resolved_action
 	if not sprite.sprite_frames.has_animation(animation_name):
-		animation_name = "down_" + action
-	if not sprite.sprite_frames.has_animation(animation_name):
-		animation_name = current_facing + "_idle"
-	if not sprite.sprite_frames.has_animation(animation_name):
-		animation_name = "down_idle"
-	if sprite.sprite_frames.has_animation(animation_name):
-		if sprite.animation != animation_name or not sprite.is_playing():
-			sprite.play(animation_name)
+		if action == "walk" and sprite.sprite_frames.has_animation(current_facing + "_idle"):
+			animation_name = current_facing + "_idle"
+		elif action == "idle" and sprite.sprite_frames.has_animation(current_facing + "_walk"):
+			animation_name = current_facing + "_walk"
+		elif action == "attack" and sprite.sprite_frames.has_animation(current_facing + "_attack"):
+			animation_name = current_facing + "_attack"
+		elif sprite.sprite_frames.has_animation("down_" + resolved_action):
+			animation_name = "down_" + resolved_action
+		elif sprite.sprite_frames.has_animation("down_idle"):
+			animation_name = "down_idle"
+		else:
+			return
+	if sprite.animation != animation_name or not sprite.is_playing():
+		sprite.play(animation_name)
 
 func take_damage(amount: int) -> void:
 	if is_dead:
@@ -351,12 +469,14 @@ func take_damage(amount: int) -> void:
 	health = maxi(0, health - amount)
 	if health <= 0:
 		is_dead = true
+		pending_attack = false
 		current_state = "dead"
-		death_timer = 0.9
+		death_timer = death_animation_duration
 		velocity = Vector2.ZERO
 		_play_state("death")
 	else:
-		hurt_timer = 0.22
+		pending_attack = false
+		hurt_timer = hurt_animation_duration
 		_play_state("hurt")
 	queue_redraw()
 
@@ -367,3 +487,6 @@ func _draw() -> void:
 	var y_offset := -_clip_size.y * 0.78
 	draw_rect(Rect2(-width * 0.5, y_offset, width, 5), Color(0.10, 0.12, 0.11, 0.95))
 	draw_rect(Rect2(-width * 0.5 + 1, y_offset + 1, (width - 2) * float(health) / float(max_health), 3), Color(0.78, 0.22, 0.16))
+	if pending_attack and not is_ranged and target != null and is_instance_valid(target):
+		var warning_position := target.global_position - global_position
+		draw_arc(warning_position, 17.0, 0.0, TAU, 24, Color(1.0, 0.24, 0.16, 0.58), 2.0, true)
