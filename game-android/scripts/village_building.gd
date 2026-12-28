@@ -14,8 +14,18 @@ func _palette() -> Dictionary:
 			return {"wall": Color(0.72, 0.57, 0.38), "roof": Color(0.48, 0.22, 0.17), "trim": Color(0.95, 0.78, 0.48), "sign": Color(0.88, 0.62, 0.32)}
 		"lumbermill":
 			return {"wall": Color(0.58, 0.36, 0.19), "roof": Color(0.32, 0.19, 0.11), "trim": Color(0.91, 0.66, 0.32), "sign": Color(0.78, 0.52, 0.22)}
-		"quarry":
+		"quarry", "stone_mine":
 			return {"wall": Color(0.48, 0.52, 0.53), "roof": Color(0.27, 0.32, 0.34), "trim": Color(0.83, 0.86, 0.82), "sign": Color(0.66, 0.72, 0.76)}
+		"iron_mine":
+			return {"wall": Color(0.34, 0.38, 0.40), "roof": Color(0.18, 0.22, 0.24), "trim": Color(0.95, 0.58, 0.24), "sign": Color(0.86, 0.40, 0.15)}
+		"warehouse":
+			return {"wall": Color(0.64, 0.49, 0.28), "roof": Color(0.39, 0.25, 0.13), "trim": Color(0.95, 0.80, 0.50), "sign": Color(0.82, 0.60, 0.32)}
+		"barracks":
+			return {"wall": Color(0.43, 0.43, 0.48), "roof": Color(0.22, 0.24, 0.30), "trim": Color(0.86, 0.84, 0.76), "sign": Color(0.69, 0.25, 0.22)}
+		"market":
+			return {"wall": Color(0.58, 0.49, 0.30), "roof": Color(0.25, 0.38, 0.26), "trim": Color(0.97, 0.77, 0.42), "sign": Color(0.82, 0.49, 0.23)}
+		"walls":
+			return {"wall": Color(0.48, 0.52, 0.55), "roof": Color(0.28, 0.32, 0.38), "trim": Color(0.83, 0.86, 0.88), "sign": Color(0.62, 0.72, 0.82)}
 		"smithy":
 			return {"wall": Color(0.48, 0.29, 0.25), "roof": Color(0.24, 0.16, 0.17), "trim": Color(1.0, 0.58, 0.30), "sign": Color(0.94, 0.40, 0.20)}
 		_:
@@ -77,7 +87,26 @@ func _draw() -> void:
 		draw_circle(Vector2(half_width - 15, -1), 5.0, Color(1.0, 0.43, 0.13, 0.85) if building_level >= 2 else Color(0.72, 0.31, 0.15, 0.9))
 	if building_id == "lumbermill":
 		draw_line(Vector2(-half_width - 3, 10), Vector2(half_width + 4, 10), trim, 3.0)
-	if building_id == "quarry":
+	if building_id in ["quarry", "stone_mine", "iron_mine"]:
 		draw_colored_polygon(PackedVector2Array([Vector2(-half_width + 5, 16), Vector2(-half_width + 15, 5), Vector2(-half_width + 25, 16)]), trim)
+		draw_arc(Vector2(0, 5), 20.0, PI, TAU, 24, palette.sign, 4.0, true)
+		if building_id == "iron_mine":
+			draw_circle(Vector2(0, 1), 5.0, Color(1.0, 0.51, 0.18))
+	if building_id == "warehouse":
+		for crate_x in [-24.0, 0.0, 24.0]:
+			draw_rect(Rect2(crate_x - 8, 8, 16, 12), Color(0.38, 0.22, 0.10), true)
+			draw_rect(Rect2(crate_x - 8, 8, 16, 12), trim, false, 1.5)
+	if building_id == "barracks":
+		draw_colored_polygon(PackedVector2Array([Vector2(-12, -15), Vector2(0, -23), Vector2(12, -15), Vector2(9, 2), Vector2(0, 9), Vector2(-9, 2)]), palette.sign)
+		draw_line(Vector2(20, -34), Vector2(20, 10), trim, 3.0)
+	if building_id == "market":
+		for stall_x in [-25.0, 0.0, 25.0]:
+			draw_line(Vector2(stall_x - 10, -3), Vector2(stall_x + 10, -3), trim, 4.0)
+			draw_line(Vector2(stall_x - 10, -3), Vector2(stall_x - 10, 13), wall.darkened(0.18), 2.0)
+			draw_line(Vector2(stall_x + 10, -3), Vector2(stall_x + 10, 13), wall.darkened(0.18), 2.0)
+	if building_id == "walls":
+		draw_rect(Rect2(-28, -30, 56, 42), wall.darkened(0.12), true)
+		draw_rect(Rect2(-28, -30, 56, 42), trim, false, 2.0)
+		draw_rect(Rect2(-8, -3, 16, 15), Color(0.16, 0.13, 0.12), true)
 	if building_id == "guild":
 		draw_circle(Vector2(0, -3), 5.0, palette.sign)

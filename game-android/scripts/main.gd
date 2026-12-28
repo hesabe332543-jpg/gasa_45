@@ -7,8 +7,25 @@ const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const TRAP_SCRIPT = preload("res://scripts/trap.gd")
 const VILLAGE_BUILDING_SCRIPT = preload("res://scripts/village_building.gd")
 const EQUIPMENT_VISUAL_SCRIPT = preload("res://scripts/equipment_visual.gd")
-const BUILDING_IDS := ["house", "lumbermill", "quarry", "smithy", "guild"]
-const BUILDING_POSITIONS := {"house": Vector2(520, 310), "lumbermill": Vector2(740, 310), "quarry": Vector2(940, 310), "smithy": Vector2(1140, 310), "guild": Vector2(1340, 310)}
+const WORKER_SCRIPT = preload("res://scripts/village_worker.gd")
+const COMPANION_SCRIPT = preload("res://scripts/companion.gd")
+const FORTIFICATION_SCRIPT = preload("res://scripts/village_fortifications.gd")
+const BUILDING_IDS := ["house", "lumbermill", "quarry", "smithy", "guild", "stone_mine", "iron_mine", "warehouse", "barracks", "market", "walls"]
+const BUILDING_POSITIONS := {
+	"house": Vector2(520, 310),
+	"lumbermill": Vector2(740, 310),
+	"quarry": Vector2(940, 310),
+	"smithy": Vector2(1140, 310),
+	"guild": Vector2(1340, 310),
+	"stone_mine": Vector2(300, 310),
+	"iron_mine": Vector2(520, 500),
+	"warehouse": Vector2(740, 500),
+	"barracks": Vector2(960, 500),
+	"market": Vector2(1180, 500),
+	"walls": Vector2(1380, 500)
+}
+const WORKER_JOBS := ["lumbermill", "quarry", "stone_mine", "iron_mine"]
+const PRODUCTION_INTERVAL := 30.0
 const MAP_WIDTH := 48
 const MAP_HEIGHT := 32
 const TILE_SIZE := 32
@@ -41,7 +58,11 @@ var ore := 0
 var crystals := 0
 var stone := 0
 var armor_tier := 0
-var village_buildings: Dictionary = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0}
+var village_buildings: Dictionary = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
+var workers_by_job: Dictionary = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
+var production_timer := 0.0
+var soldiers := 0
+var guild_rune_owned := false
 var pending_respawns: Array[Dictionary] = []
 var game_session_id := 1
 var bonus_attack := 0
@@ -99,6 +120,8 @@ func _process(delta: float) -> void:
 	fireball_cooldown = maxf(0.0, fireball_cooldown - delta)
 	heal_cooldown = maxf(0.0, heal_cooldown - delta)
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
+	if is_game_started:
+		_process_resource_production(delta)
 	if player == null or not is_instance_valid(player):
 		return
 	autosave_timer += delta
@@ -232,6 +255,8 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		_spawn_enemy("knight", "voxel-dungeon", Vector2(1320, 520), 3)
 		_add_portal_marker(Vector2(150, 790), "العودة")
 	_spawn_world_resources(area_name)
+	if area_name != "village":
+		_spawn_battle_companions()
 	world_root.process_mode = Node.PROCESS_MODE_INHERIT
 	_process_pending_respawns()
 	_update_hud()
@@ -327,6 +352,8 @@ func _add_world_collisions(area_name: String) -> void:
 			if _building_level(building_id) > 0:
 				var building_position: Vector2 = BUILDING_POSITIONS[building_id]
 				_add_solid_rect(building_position + Vector2(0, -10), Vector2(96, 58))
+		if _building_level("walls") > 0:
+			_add_fortification_collisions()
 		return
 	_add_solid_rect(Vector2(21 * TILE_SIZE, 13 * TILE_SIZE), Vector2(32, 7 * TILE_SIZE))
 	_add_solid_rect(Vector2(25 * TILE_SIZE, 22 * TILE_SIZE), Vector2(8 * TILE_SIZE, 32))
@@ -361,6 +388,17 @@ func _add_village_characters() -> void:
 	_add_house_residents()
 	if _building_level("smithy") > 0:
 		_ensure_blacksmith_npc()
+	if _building_level("guild") > 0:
+		_ensure_service_npc("guild_master", "Fighter2_Walk_without_shadow.png", Vector2(1450, 760), "رئيس النقابة")
+	if _building_level("market") > 0:
+		_ensure_service_npc("market_vendor", "Citizen1_Walk_without_shadow.png", Vector2(350, 810), "تاجر السوق")
+	if _building_level("warehouse") > 0:
+		_ensure_service_npc("warehouse_keeper", "Citizen1_Walk_without_shadow.png", Vector2(780, 810), "أمين المخزن")
+	if _building_level("barracks") > 0:
+		_ensure_service_npc("barracks_captain", "Fighter2_Walk_without_shadow.png", Vector2(1280, 700), "قائد الثكنة")
+	_refresh_village_workers()
+	for index in range(mini(soldiers, 4)):
+		_add_npc("Fighter2_Walk_without_shadow.png", Vector2(1010 + index * 42, 780), "جندي حراسة", Vector2(32, 32), 1.35)
 	_add_portal_marker(Vector2(780, 955), "ميدان القرية")
 
 func _add_village_architecture() -> void:
@@ -455,6 +493,7 @@ func _add_portal_marker(world_position: Vector2, title: String) -> void:
 
 func _spawn_enemy(creature_id: String, pack_id: String, world_position: Vector2, enemy_level: int, boss: bool = false, counts_for_quest: bool = true) -> void:
 	var enemy := ENEMY_SCENE.instantiate() as AdventureEnemy
+	enemy.add_to_group("hostile")
 	world_root.add_child(enemy)
 	enemy.position = world_position
 	enemy.configure(creature_id, pack_id, player, enemy_level, boss)
@@ -520,35 +559,36 @@ func _on_pickup_collected(resource_id: String, amount: int, pickup_position: Vec
 		"gold":
 			gold += amount
 		"wood":
-			received += _building_level("lumbermill")
-			wood += received
+			received = _deposit_resource("wood", amount + _building_level("lumbermill"))
 		"stone":
-			received += _building_level("quarry")
-			stone += received
+			received = _deposit_resource("stone", amount + _building_level("quarry"))
 		"herbs":
-			herbs += amount
+			received = _deposit_resource("herbs", amount)
 			if side_quests_accepted.has("herbs"):
-				side_quest_herbs += amount
+				side_quest_herbs += received
 		"ore":
-			received += _building_level("smithy")
-			ore += received
+			received = _deposit_resource("ore", amount + _building_level("smithy"))
 			if side_quests_accepted.has("ore"):
-				side_quest_ore += amount
+				side_quest_ore += received
 		"crystals":
-			crystals += amount
+			received = _deposit_resource("crystals", amount)
 		"health_potion":
 			health_potions += amount
 		"mana_potion":
 			mana_potions += amount
 		"chest":
 			gold += amount
-			crystals += rng.randi_range(1, 3)
-			ore += 1
-	if resource_id == "chest":
-		_show_toast("فتحت صندوق كنز! حصلت على ذهب وبلورات وخام")
+			var bonus_crystals := _deposit_resource("crystals", rng.randi_range(1, 3))
+			var bonus_ore := _deposit_resource("ore", 1)
+			_show_toast("فتحت صندوق كنز! ذهب +%d وبلورات +%d وحديد +%d" % [amount, bonus_crystals, bonus_ore])
+			_save_game(false)
+			_update_hud()
+			return
+	if resource_id in ["wood", "stone", "herbs", "ore", "crystals"] and received <= 0:
+		_show_toast("المخزن ممتلئ! طوّر المخزن أو بع بعض الموارد للسكان")
 	else:
 		_show_toast("جمعت %d %s" % [received, _resource_arabic_name(resource_id)])
-	_save_game()
+	_save_game(false)
 	_update_hud()
 
 func _resource_arabic_name(resource_id: String) -> String:
@@ -953,6 +993,10 @@ func _show_panel(kind: String) -> void:
 	match kind:
 		"home": title_text = "حكاية الوادي"
 		"shop": title_text = "متجر التاجر"
+		"market": title_text = "سوق سكان الوادي"
+		"guild_shop": title_text = "متجر نقابة المغامرين"
+		"warehouse": title_text = "المخزن المركزي"
+		"barracks": title_text = "الثكنة العسكرية"
 		"skills": title_text = "مدرسة المهارات"
 		"inventory": title_text = "الحقيبة والمخزون"
 		"settings": title_text = "الإعدادات والحفظ"
@@ -984,6 +1028,29 @@ func _show_panel(kind: String) -> void:
 			_add_ui_button(body, "تقوية السيف +3 ضرر  —  70 ذهب", func(): _buy_item("sword"), Vector2(0, 42))
 			_add_ui_button(body, "تقوية الدرع +2  —  60 ذهب", func(): _buy_item("armor"), Vector2(0, 42))
 			_add_ui_button(body, "تعلم مهارة جديدة", Callable(self, "_show_skills"), Vector2(0, 42))
+		"market":
+			body.add_child(_make_label("السكان يشترون فائض مواردك ويدفعون لك ذهبًا. السعر لكل وحدة:", 14, Color(0.85, 0.91, 0.78)))
+			_add_market_sell_action(body, "wood", "الخشب", 3)
+			_add_market_sell_action(body, "stone", "الحجر", 2)
+			_add_market_sell_action(body, "ore", "خام الحديد", 5)
+			_add_market_sell_action(body, "herbs", "الأعشاب", 2)
+			_add_market_sell_action(body, "crystals", "البلورات", 12)
+		"guild_shop":
+			body.add_child(_make_label("متجر النقابة لا يبيع الجرعات العادية؛ هنا توظيف مقاتلين وعتاد نادر.", 14, Color(0.82, 0.90, 1.0)))
+			body.add_child(_make_label("المقاتلون الحاليون: %d / %d" % [soldiers, _soldier_capacity()], 15, Color(1.0, 0.86, 0.52)))
+			_add_ui_button(body, "تجنيد مقاتل للرحلات", Callable(self, "_recruit_companion"), Vector2(0, 44))
+			var rune_button := _add_ui_button(body, "شراء ختم القوة الدائم +3 هجوم — 200 ذهب و4 بلورات و6 حديد", Callable(self, "_buy_guild_rune"), Vector2(0, 48))
+			rune_button.disabled = guild_rune_owned or not _can_afford_cost({"gold": 200, "crystals": 4, "ore": 6})
+		"warehouse":
+			body.add_child(_make_label("المخزن يجمع كل المواد التي تحتاجها للبناء والصناعة.", 14, Color(0.86, 0.90, 0.78)))
+			body.add_child(_make_label("السعة: %d / %d وحدة" % [_stored_resource_units(), _storage_capacity()], 18, Color(1.0, 0.87, 0.54)))
+			body.add_child(_make_label("خشب %d | حجر %d | حديد %d | أعشاب %d | بلورات %d" % [wood, stone, ore, herbs, crystals], 14, Color(0.88, 0.85, 0.75)))
+			_add_ui_button(body, "إدارة المباني والعمال", Callable(self, "_open_buildings_panel"), Vector2(0, 42))
+		"barracks":
+			body.add_child(_make_label("قوة حراسة القرية: %d جندي. يرافقونك خارج القرية ويهاجمون الوحوش القريبة.", 14, Color(0.82, 0.90, 1.0)))
+			body.add_child(_make_label("العدد الحالي: %d / %d" % [soldiers, _soldier_capacity()], 16, Color(1.0, 0.86, 0.52)))
+			_add_ui_button(body, "تجنيد جندي جديد", Callable(self, "_recruit_companion"), Vector2(0, 44))
+			_add_ui_button(body, "متجر النقابة", Callable(self, "_open_guild_shop"), Vector2(0, 42))
 		"skills":
 			body.add_child(_make_label("نقاط المهارة: %d" % skill_points, 17, Color(0.78, 0.9, 1.0)))
 			_add_skill_button(body, "fireball", "كرة النار", "تطلق ضربة سحرية بعيدة", 1, 0)
@@ -997,6 +1064,7 @@ func _show_panel(kind: String) -> void:
 			body.add_child(_make_label("جرعات المانا: %d" % mana_potions, 16, Color(0.68, 0.82, 1.0)))
 			_add_ui_button(body, "استخدم جرعة مانا", Callable(self, "_use_mana_potion"), Vector2(0, 38))
 			body.add_child(_make_label("المواد: خشب %d | حجر %d | حديد %d | أعشاب %d | بلورات %d" % [wood, stone, ore, herbs, crystals], 13, Color(0.89, 0.84, 0.66)))
+			body.add_child(_make_label("سعة المخزن: %d / %d" % [_stored_resource_units(), _storage_capacity()], 12, Color(0.79, 0.91, 0.81)))
 			_add_ui_button(body, "اصنع جرعة صحة — 3 أعشاب", Callable(self, "_craft_health_potion"), Vector2(0, 38))
 			_add_ui_button(body, "اصنع جرعة مانا — 2 بلورة", Callable(self, "_craft_mana_potion"), Vector2(0, 38))
 			_add_ui_button(body, "طوّر السيف — 4 خام + 2 خشب", Callable(self, "_craft_sword_upgrade"), Vector2(0, 38))
@@ -1067,6 +1135,12 @@ func _building_name(building_id: String) -> String:
 		"quarry": return "مقلع الحجارة"
 		"smithy": return "الحدادة"
 		"guild": return "نقابة المغامرين"
+		"stone_mine": return "منجم الحجر"
+		"iron_mine": return "منجم الحديد"
+		"warehouse": return "المخزن المركزي"
+		"barracks": return "الثكنة العسكرية"
+		"market": return "سوق السكان"
+		"walls": return "سور القرية"
 	return "مبنى"
 
 func _refresh_village_buildings() -> void:
@@ -1100,12 +1174,24 @@ func _refresh_village_buildings() -> void:
 		label.add_theme_constant_override("shadow_offset_y", 2)
 		label.z_index = 7
 		container.add_child(label)
+	var old_fortifications := world_root.get_node_or_null("VillageFortifications")
+	if old_fortifications != null:
+		old_fortifications.queue_free()
+	if _building_level("walls") > 0:
+		var fortifications: Node2D = FORTIFICATION_SCRIPT.new()
+		fortifications.name = "VillageFortifications"
+		fortifications.call("configure", _building_level("walls"))
+		fortifications.z_index = 1
+		world_root.add_child(fortifications)
 
 func _ensure_blacksmith_npc() -> void:
+	_ensure_service_npc("blacksmith", "Fighter2_Walk_without_shadow.png", Vector2(1230, 810), "حداد القرية")
+
+func _ensure_service_npc(npc_id: String, file_name: String, position: Vector2, title: String) -> void:
 	for npc_data in npc_interactions:
-		if String(npc_data.get("id", "")) == "blacksmith":
+		if String(npc_data.get("id", "")) == npc_id:
 			return
-	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(1230, 810), "حداد القرية", Vector2(32, 32), 1.5, "blacksmith")
+	_add_npc(file_name, position, title, Vector2(32, 32), 1.5, npc_id)
 
 func _open_buildings_panel() -> void:
 	_show_panel("buildings")
@@ -1137,6 +1223,36 @@ func _building_cost(building_id: String, next_level: int) -> Dictionary:
 				1: return {"wood": 16, "stone": 10, "ore": 4, "gold": 100}
 				2: return {"wood": 26, "stone": 20, "ore": 10, "crystals": 2, "gold": 210}
 				3: return {"wood": 36, "stone": 30, "ore": 16, "crystals": 5, "gold": 340}
+		"stone_mine":
+			match next_level:
+				1: return {"wood": 14, "stone": 8, "ore": 2, "gold": 70}
+				2: return {"wood": 24, "stone": 16, "ore": 6, "gold": 140}
+				3: return {"wood": 38, "stone": 28, "ore": 10, "crystals": 2, "gold": 250}
+		"iron_mine":
+			match next_level:
+				1: return {"wood": 16, "stone": 14, "ore": 3, "gold": 100}
+				2: return {"wood": 28, "stone": 24, "ore": 8, "crystals": 1, "gold": 210}
+				3: return {"wood": 42, "stone": 38, "ore": 14, "crystals": 4, "gold": 340}
+		"warehouse":
+			match next_level:
+				1: return {"wood": 14, "stone": 10, "ore": 2, "gold": 65}
+				2: return {"wood": 25, "stone": 22, "ore": 5, "gold": 140}
+				3: return {"wood": 38, "stone": 32, "ore": 10, "crystals": 2, "gold": 260}
+		"barracks":
+			match next_level:
+				1: return {"wood": 20, "stone": 16, "ore": 6, "gold": 130}
+				2: return {"wood": 32, "stone": 28, "ore": 12, "crystals": 2, "gold": 260}
+			3: return {"wood": 48, "stone": 42, "ore": 18, "crystals": 4, "gold": 420}
+		"market":
+			match next_level:
+				1: return {"wood": 18, "stone": 10, "ore": 3, "gold": 95}
+				2: return {"wood": 28, "stone": 18, "ore": 8, "gold": 190}
+			3: return {"wood": 42, "stone": 30, "ore": 14, "crystals": 2, "gold": 320}
+		"walls":
+			match next_level:
+				1: return {"wood": 22, "stone": 24, "gold": 125}
+				2: return {"wood": 35, "stone": 42, "ore": 10, "gold": 260}
+			3: return {"wood": 50, "stone": 60, "ore": 18, "crystals": 3, "gold": 450}
 	return {}
 
 func _resource_amount(resource_id: String) -> int:
@@ -1144,6 +1260,7 @@ func _resource_amount(resource_id: String) -> int:
 		"wood": return wood
 		"stone": return stone
 		"ore": return ore
+		"herbs": return herbs
 		"crystals": return crystals
 		"gold": return gold
 	return 0
@@ -1176,6 +1293,8 @@ func _pay_cost(cost: Dictionary) -> void:
 func _building_unlock_reason(building_id: String, next_level: int) -> String:
 	if building_id == "smithy" and _building_level("quarry") < next_level:
 		return "يتطلب مقلع الحجارة مستوى %d" % next_level
+	if building_id == "iron_mine" and _building_level("quarry") < 1:
+		return "يتطلب مقلع الحجارة مستوى 1"
 	if building_id == "guild":
 		if _building_level("smithy") < 1:
 			return "يتطلب بناء الحدادة أولاً"
@@ -1183,10 +1302,17 @@ func _building_unlock_reason(building_id: String, next_level: int) -> String:
 			return "يتطلب مستوى بطل 3"
 		if next_level == 3 and level < 5:
 			return "يتطلب مستوى بطل 5"
+	if building_id == "barracks" and _building_level("guild") < 1:
+		return "يتطلب بناء نقابة المغامرين أولاً"
+	if building_id == "walls" and _building_level("barracks") < 1:
+		return "يتطلب بناء الثكنة العسكرية أولاً"
+	if building_id == "market" and _building_level("house") < 1:
+		return "يتطلب بناء بيت واحد للسكان أولاً"
 	return ""
 
 func _add_building_menu(parent: VBoxContainer) -> void:
 	parent.add_child(_make_label("المخزون: خشب %d | حجر %d | حديد %d | بلورات %d | ذهب %d" % [wood, stone, ore, crystals, gold], 14, Color(0.93, 0.85, 0.66)))
+	parent.add_child(_make_label("المخططات متاحة مجانًا؛ تدفع فقط مواد البناء وأجرة العمال.", 12, Color(0.79, 0.91, 0.81)))
 	for building_id in BUILDING_IDS:
 		var current_level := _building_level(building_id)
 		var next_level := current_level + 1
@@ -1201,6 +1327,8 @@ func _add_building_menu(parent: VBoxContainer) -> void:
 		button.disabled = requirement != "" or not _can_afford_cost(cost)
 		var detail := requirement if requirement != "" else ("المواد غير كافية" if not _can_afford_cost(cost) else "متاح للبناء")
 		parent.add_child(_make_label(detail, 12, Color(0.75, 0.84, 0.75)))
+	_add_workforce_menu(parent)
+	parent.add_child(_make_label("سعة المخزن: %d / %d" % [_stored_resource_units(), _storage_capacity()], 13, Color(0.85, 0.89, 0.75)))
 
 func _build_or_upgrade_building(building_id: String) -> void:
 	if building_id not in BUILDING_IDS:
@@ -1224,13 +1352,208 @@ func _build_or_upgrade_building(building_id: String) -> void:
 	if previous_level == 0 and current_area == "village":
 		var plot_position: Vector2 = BUILDING_POSITIONS[building_id]
 		_add_solid_rect(plot_position + Vector2(0, -10), Vector2(96, 58))
+		if building_id == "walls":
+			_add_fortification_collisions()
 	_refresh_village_buildings()
 	if building_id == "smithy":
 		_ensure_blacksmith_npc()
+	elif building_id == "guild":
+		_ensure_service_npc("guild_master", "Fighter2_Walk_without_shadow.png", Vector2(1450, 760), "رئيس النقابة")
+	elif building_id == "market":
+		_ensure_service_npc("market_vendor", "Citizen1_Walk_without_shadow.png", Vector2(350, 810), "تاجر السوق")
+	elif building_id == "warehouse":
+		_ensure_service_npc("warehouse_keeper", "Citizen1_Walk_without_shadow.png", Vector2(780, 810), "أمين المخزن")
+	elif building_id == "barracks":
+		_ensure_service_npc("barracks_captain", "Fighter2_Walk_without_shadow.png", Vector2(1280, 700), "قائد الثكنة")
+	_refresh_village_workers()
 	_apply_player_stats()
 	_attach_equipment_visual()
 	_save_game(false)
 	_show_panel("buildings")
+
+func _storage_capacity() -> int:
+	return 120 + _building_level("warehouse") * 180
+
+func _stored_resource_units() -> int:
+	return wood + stone + ore + herbs + crystals
+
+func _deposit_resource(resource_id: String, amount: int) -> int:
+	var room := maxi(0, _storage_capacity() - _stored_resource_units())
+	var accepted := mini(room, maxi(0, amount))
+	match resource_id:
+		"wood": wood += accepted
+		"stone": stone += accepted
+		"ore": ore += accepted
+		"herbs": herbs += accepted
+		"crystals": crystals += accepted
+	return accepted
+
+func _process_resource_production(delta: float) -> void:
+	if workers_by_job.is_empty():
+		return
+	production_timer += delta
+	if production_timer < PRODUCTION_INTERVAL:
+		return
+	production_timer = fposmod(production_timer, PRODUCTION_INTERVAL)
+	var gained := PackedStringArray()
+	for job_id in WORKER_JOBS:
+		var worker_count := int(workers_by_job.get(job_id, 0))
+		var building_level := _building_level(job_id)
+		if worker_count <= 0 or building_level <= 0:
+			continue
+		var amount := worker_count * (1 + building_level)
+		var resource_id := "wood" if job_id == "lumbermill" else ("ore" if job_id == "iron_mine" else "stone")
+		var accepted := _deposit_resource(resource_id, amount)
+		if accepted > 0:
+			gained.append("%d %s" % [accepted, _resource_arabic_name(resource_id)])
+	if not gained.is_empty():
+		_show_toast("جمع العمال: " + "، ".join(gained))
+		_update_hud()
+		_save_game(false)
+
+func _worker_job_label(job_id: String) -> String:
+	match job_id:
+		"lumbermill": return "منشرة الأخشاب"
+		"quarry": return "مقلع الحجارة"
+		"stone_mine": return "منجم الحجر"
+		"iron_mine": return "منجم الحديد"
+	return "موقع العمل"
+
+func _add_workforce_menu(parent: VBoxContainer) -> void:
+	parent.add_child(_make_label("توظيف العمال — كل عامل يجمع موارد تلقائيًا كل 30 ثانية أثناء اللعب.", 14, Color(0.94, 0.85, 0.66)))
+	for job_id in WORKER_JOBS:
+		var building_level := _building_level(job_id)
+		var count := int(workers_by_job.get(job_id, 0))
+		var capacity := building_level * 2
+		var price := 45 + count * 18
+		parent.add_child(_make_label("%s: %d / %d عامل" % [_worker_job_label(job_id), count, capacity], 13, Color(0.81, 0.90, 0.78)))
+		var button := _add_ui_button(parent, "توظيف عامل — %d ذهب و2 خشب" % price, Callable(self, "_hire_worker").bind(job_id), Vector2(0, 40))
+		button.disabled = building_level <= 0 or count >= capacity or not _can_afford_cost({"gold": price, "wood": 2})
+
+func _hire_worker(job_id: String) -> void:
+	if job_id not in WORKER_JOBS:
+		return
+	var building_level := _building_level(job_id)
+	var count := int(workers_by_job.get(job_id, 0))
+	if building_level <= 0 or count >= building_level * 2:
+		_show_toast("طوّر المبنى أولًا لتوفير مكان للعامل")
+		return
+	var cost := {"gold": 45 + count * 18, "wood": 2}
+	if not _can_afford_cost(cost):
+		_show_toast("تحتاج ذهبًا وخشبين لتوظيف عامل")
+		return
+	_pay_cost(cost)
+	workers_by_job[job_id] = count + 1
+	_refresh_village_workers()
+	_save_game(false)
+	_show_toast("تم توظيف عامل في " + _worker_job_label(job_id))
+	_show_panel("buildings")
+
+func _refresh_village_workers() -> void:
+	if world_root == null or not is_instance_valid(world_root):
+		return
+	var old := world_root.get_node_or_null("VillageWorkers")
+	if old != null:
+		old.queue_free()
+	var container := Node2D.new()
+	container.name = "VillageWorkers"
+	world_root.add_child(container)
+	var slot := 0
+	for job_id in WORKER_JOBS:
+		var count := int(workers_by_job.get(job_id, 0))
+		if count <= 0 or _building_level(job_id) <= 0:
+			continue
+		var base_position: Vector2 = BUILDING_POSITIONS[job_id]
+		for index in range(mini(count, 6)):
+			var worker: Node2D = WORKER_SCRIPT.new()
+			worker.name = "Worker_" + job_id + "_" + str(index + 1)
+			worker.position = base_position + Vector2(-34 + (index % 3) * 32, 42 + int(index / 3) * 20)
+			worker.call("configure", job_id, index)
+			worker.z_index = 4
+			container.add_child(worker)
+			slot += 1
+
+func _market_sell(resource_id: String, requested_amount: int, unit_price: int) -> void:
+	var available := _resource_amount(resource_id)
+	var amount := available if requested_amount <= 0 else mini(available, requested_amount)
+	if amount <= 0:
+		_show_toast("لا توجد كمية كافية للبيع")
+		return
+	match resource_id:
+		"wood": wood -= amount
+		"stone": stone -= amount
+		"ore": ore -= amount
+		"herbs": herbs -= amount
+		"crystals": crystals -= amount
+	gold += amount * unit_price
+	_save_game(false)
+	_show_toast("بعت %d %s مقابل %d ذهب" % [amount, _resource_arabic_name(resource_id), amount * unit_price])
+	_show_panel("market")
+
+func _add_market_sell_action(parent: VBoxContainer, resource_id: String, item_name: String, unit_price: int) -> void:
+	var available := _resource_amount(resource_id)
+	var title := "%s — %d متاح | %d ذهب للوحدة" % [item_name, available, unit_price]
+	var sell_five := _add_ui_button(parent, "بيع حتى 5: " + title, Callable(self, "_market_sell").bind(resource_id, 5, unit_price), Vector2(0, 40))
+	sell_five.disabled = available <= 0
+	var sell_all := _add_ui_button(parent, "بيع الكل: " + title, Callable(self, "_market_sell").bind(resource_id, 0, unit_price), Vector2(0, 40))
+	sell_all.disabled = available <= 0
+
+func _soldier_capacity() -> int:
+	return _building_level("barracks") * 2
+
+func _recruit_companion() -> void:
+	if _building_level("guild") <= 0 or _building_level("barracks") <= 0:
+		_show_toast("يتطلب نقابة وثكنة مبنيتين")
+		return
+	if soldiers >= _soldier_capacity():
+		_show_toast("طوّر الثكنة لزيادة عدد الجنود")
+		return
+	var cost := {"gold": 130 + soldiers * 45, "wood": 4, "ore": 5}
+	if not _can_afford_cost(cost):
+		_show_toast("تحتاج ذهبًا وخشبًا وخام حديد لتجنيد مقاتل")
+		return
+	_pay_cost(cost)
+	soldiers += 1
+	_save_game(false)
+	_show_toast("انضم مقاتل جديد إلى فرقة القرية")
+	if current_area == "village":
+		_build_area("village", false)
+	_show_panel("barracks")
+
+func _buy_guild_rune() -> void:
+	if guild_rune_owned:
+		_show_toast("ختم القوة مملوك بالفعل")
+		return
+	var cost := {"gold": 200, "crystals": 4, "ore": 6}
+	if not _can_afford_cost(cost):
+		_show_toast("المواد غير كافية لشراء ختم القوة")
+		return
+	_pay_cost(cost)
+	guild_rune_owned = true
+	bonus_attack += 3
+	_apply_player_stats()
+	_save_game(false)
+	_show_toast("حصلت على ختم النقابة: +3 هجوم دائم")
+	_show_panel("guild_shop")
+
+func _spawn_battle_companions() -> void:
+	if soldiers <= 0 or _building_level("barracks") <= 0 or player == null:
+		return
+	for index in range(mini(soldiers, 6)):
+		var companion: Node2D = COMPANION_SCRIPT.new()
+		companion.name = "GuildCompanion_" + str(index + 1)
+		companion.call("configure", player, index, 8 + level + _building_level("barracks"))
+		companion.z_index = 4
+		companion.position = player.position + Vector2(-34 + index * 13, 38 + (index % 2) * 16)
+		world_root.add_child(companion)
+
+func _add_fortification_collisions() -> void:
+	# Leave a wide southern gate so the hero can pass in and out of the village.
+	_add_solid_rect(Vector2(768, 145), Vector2(1260, 24))
+	_add_solid_rect(Vector2(120, 520), Vector2(24, 740))
+	_add_solid_rect(Vector2(1416, 520), Vector2(24, 740))
+	_add_solid_rect(Vector2(390, 900), Vector2(540, 24))
+	_add_solid_rect(Vector2(1146, 900), Vector2(540, 24))
 
 func _armor_defense_for_tier(tier: int) -> int:
 	match tier:
@@ -1292,6 +1615,10 @@ func _attach_equipment_visual() -> void:
 func _npc_title(npc_id: String) -> String:
 	match npc_id:
 		"merchant": return "التاجر الحكيم"
+		"market_vendor": return "تاجر سوق السكان"
+		"guild_master": return "رئيس نقابة المغامرين"
+		"warehouse_keeper": return "أمين المخزن"
+		"barracks_captain": return "قائد الثكنة"
 		"trainer": return "معلمة السحر"
 		"healer": return "حارسة الشفاء"
 		"guide": return "دليل الأطلال"
@@ -1305,6 +1632,10 @@ func _npc_title(npc_id: String) -> String:
 func _npc_dialogue(npc_id: String) -> String:
 	match npc_id:
 		"merchant": return "أهلاً بك يا بطل. عندي جرعات ومعدات تساعدك في رحلتك."
+		"market_vendor": return "السكان يشترون الموارد الزائدة. أحضر الخشب والحجر والحديد والأعشاب والبلورات وخذ ثمنها ذهبًا."
+		"guild_master": return "نقابة المغامرين ترسل المقاتلين وتبيع أختام القوة النادرة. ابنِ ثكنة لتستفيد من الحراس."
+		"warehouse_keeper": return "كل ما تجمعه يُحفظ هنا. طوّر المخزن حتى تزيد سعته ولا يضيع إنتاج العمال."
+		"barracks_captain": return "ندرب الحراس ونجهزهم للرحلات. جنودك سيتبعونك ويساندونك في القتال."
 		"trainer": return "تعلّم التحكم بالمانا وافتح مهارات جديدة كلما ارتفع مستواك."
 		"healer": return "أستطيع تضميد جراحك واستعادة جزء من المانا مقابل 15 قطعة ذهب."
 		"guide": return "الغابة خطرة، لكن طريق الأطلال يبدأ من هناك. خذ جرعاتك قبل الرحيل."
@@ -1322,6 +1653,14 @@ func _add_npc_dialogue_actions(parent: VBoxContainer) -> void:
 	match active_npc_id:
 		"merchant":
 			_npc_action_button(parent, "فتح المتجر", Callable(self, "_show_shop"))
+		"market_vendor":
+			_npc_action_button(parent, "بيع الموارد إلى السكان", Callable(self, "_open_market"))
+		"guild_master":
+			_npc_action_button(parent, "متجر النقابة وتجنيد المقاتلين", Callable(self, "_open_guild_shop"))
+		"warehouse_keeper":
+			_npc_action_button(parent, "فتح المخزن ومراجعة الموارد", Callable(self, "_open_warehouse"))
+		"barracks_captain":
+			_npc_action_button(parent, "إدارة الثكنة وتجنيد الجنود", Callable(self, "_open_barracks"))
 		"trainer":
 			_npc_action_button(parent, "تعلم المهارات", Callable(self, "_show_skills"))
 		"healer":
@@ -1471,7 +1810,11 @@ func _new_game() -> void:
 	ore = 0
 	crystals = 0
 	armor_tier = 0
-	village_buildings = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0}
+	village_buildings = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
+	workers_by_job = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
+	production_timer = 0.0
+	soldiers = 0
+	guild_rune_owned = false
 	pending_respawns.clear()
 	game_session_id += 1
 	bonus_attack = 0
@@ -1673,6 +2016,18 @@ func _craft_sword_upgrade() -> void:
 func _show_shop() -> void:
 	_show_panel("shop")
 
+func _open_market() -> void:
+	_show_panel("market")
+
+func _open_guild_shop() -> void:
+	_show_panel("guild_shop")
+
+func _open_warehouse() -> void:
+	_show_panel("warehouse")
+
+func _open_barracks() -> void:
+	_show_panel("barracks")
+
 func _show_skills() -> void:
 	_show_panel("skills")
 
@@ -1747,6 +2102,10 @@ func _save_game(show_feedback: bool = true) -> void:
 		"ore": ore,
 		"crystals": crystals,
 		"armor_tier": armor_tier,
+		"workers_by_job": workers_by_job.duplicate(true),
+		"production_timer": production_timer,
+		"soldiers": soldiers,
+		"guild_rune_owned": guild_rune_owned,
 		"village_buildings": village_buildings.duplicate(true),
 		"bonus_attack": bonus_attack,
 		"bonus_armor": bonus_armor,
@@ -1803,6 +2162,13 @@ func _load_game() -> void:
 	village_buildings.clear()
 	for building_id in BUILDING_IDS:
 		village_buildings[building_id] = clampi(int(saved_buildings.get(building_id, 0)), 0, 3)
+	var saved_workers: Dictionary = data.get("workers_by_job", {})
+	workers_by_job.clear()
+	for job_id in WORKER_JOBS:
+		workers_by_job[job_id] = clampi(int(saved_workers.get(job_id, 0)), 0, 6)
+	production_timer = clampf(float(data.get("production_timer", 0.0)), 0.0, PRODUCTION_INTERVAL)
+	soldiers = clampi(int(data.get("soldiers", 0)), 0, 6)
+	guild_rune_owned = bool(data.get("guild_rune_owned", false))
 	unlocked_skills.clear()
 	for skill in data.get("unlocked_skills", ["fireball"]):
 		var skill_name := String(skill)

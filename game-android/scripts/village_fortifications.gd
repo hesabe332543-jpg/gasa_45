@@ -1,0 +1,53 @@
+extends Node2D
+
+var fort_level := 0
+
+func configure(level: int) -> void:
+	fort_level = clampi(level, 0, 3)
+	queue_redraw()
+
+func _draw() -> void:
+	if fort_level <= 0:
+		return
+	var wall_color := Color(0.48, 0.29, 0.14) if fort_level == 1 else Color(0.43, 0.48, 0.50)
+	var trim_color := Color(0.88, 0.67, 0.34) if fort_level == 1 else Color(0.76, 0.82, 0.82)
+	var wall_height := 18.0 + float(fort_level) * 3.0
+	# Outer palisade / stone ring. A wide opening remains in the southern wall.
+	_draw_horizontal_wall(138.0, 1398.0, 145.0, wall_height, wall_color, trim_color)
+	_draw_vertical_wall(120.0, 150.0, 890.0, wall_height, wall_color, trim_color)
+	_draw_vertical_wall(1416.0, 150.0, 890.0, wall_height, wall_color, trim_color)
+	_draw_horizontal_wall(138.0, 500.0, 900.0, wall_height, wall_color, trim_color)
+	_draw_horizontal_wall(1036.0, 1398.0, 900.0, wall_height, wall_color, trim_color)
+	# Gate leaves and a path marker.
+	draw_rect(Rect2(700, 880, 34, 40), wall_color.lightened(0.12), true)
+	draw_rect(Rect2(800, 880, 34, 40), wall_color.lightened(0.12), true)
+	draw_line(Vector2(700, 882), Vector2(700, 922), trim_color, 3.0)
+	draw_line(Vector2(834, 882), Vector2(834, 922), trim_color, 3.0)
+	if fort_level >= 2:
+		for tower_position in [Vector2(120, 145), Vector2(1416, 145), Vector2(120, 900), Vector2(1416, 900)]:
+			draw_rect(Rect2(tower_position.x - 18, tower_position.y - 20, 36, 42), wall_color.darkened(0.08), true)
+			draw_rect(Rect2(tower_position.x - 18, tower_position.y - 20, 36, 42), trim_color, false, 3.0)
+	if fort_level >= 3:
+		for tower_position in [Vector2(120, 145), Vector2(1416, 145), Vector2(120, 900), Vector2(1416, 900)]:
+			draw_colored_polygon(PackedVector2Array([
+				tower_position + Vector2(-23, -18),
+				tower_position + Vector2(0, -38),
+				tower_position + Vector2(23, -18)
+			]), trim_color)
+			draw_line(tower_position + Vector2(0, -38), tower_position + Vector2(0, -64), trim_color, 3.0)
+
+func _draw_horizontal_wall(start_x: float, end_x: float, y: float, height: float, wall_color: Color, trim_color: Color) -> void:
+	draw_rect(Rect2(start_x, y - height * 0.5, end_x - start_x, height), wall_color, true)
+	draw_line(Vector2(start_x, y - height * 0.5), Vector2(end_x, y - height * 0.5), trim_color, 3.0)
+	var x := start_x
+	while x <= end_x:
+		draw_line(Vector2(x, y - height * 0.5), Vector2(x, y + height * 0.5), wall_color.darkened(0.2), 3.0)
+		x += 42.0
+
+func _draw_vertical_wall(x: float, start_y: float, end_y: float, height: float, wall_color: Color, trim_color: Color) -> void:
+	draw_rect(Rect2(x - height * 0.5, start_y, height, end_y - start_y), wall_color, true)
+	draw_line(Vector2(x - height * 0.5, start_y), Vector2(x - height * 0.5, end_y), trim_color, 3.0)
+	var y := start_y
+	while y <= end_y:
+		draw_line(Vector2(x - height * 0.5, y), Vector2(x + height * 0.5, y), wall_color.darkened(0.2), 3.0)
+		y += 42.0
