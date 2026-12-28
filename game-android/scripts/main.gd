@@ -16,7 +16,7 @@ var rng := RandomNumberGenerator.new()
 var world_root: Node2D
 var player: AdventurePlayer
 var enemies: Array[AdventureEnemy] = []
-var current_area := "forest"
+var current_area := "village"
 var portal_position := Vector2(1390, 820)
 var enemies_defeated := 0
 var bosses_defeated := 0
@@ -64,6 +64,16 @@ var fireball_button: Button
 var heal_button: Button
 var dash_button: Button
 var modal_root: Control
+var npc_interact_button: Button
+var village_button: Button
+var nearby_npc_id := ""
+var active_npc_id := ""
+var npc_interactions: Array[Dictionary] = []
+var side_quests_accepted: Array[String] = []
+var side_quests_claimed: Array[String] = []
+var side_quest_kills := 0
+var side_quest_herbs := 0
+var side_quest_ore := 0
 
 func _ready() -> void:
 	rng.randomize()
@@ -90,7 +100,25 @@ func _process(delta: float) -> void:
 		_save_game(false)
 	var near_portal := current_area == "forest" and player.global_position.distance_to(portal_position) < 96.0
 	portal_button.visible = near_portal and enemies_defeated >= quest_goal and bosses_defeated >= 1 and modal_root == null
-	if current_area == "forest" and enemies_defeated >= quest_goal and bosses_defeated < 1:
+	nearby_npc_id = ""
+	if current_area == "village" and modal_root == null:
+		var nearest_distance := 94.0
+		for npc_data in npc_interactions:
+			var npc_position: Vector2 = npc_data.get("position", Vector2.ZERO)
+			var distance := player.global_position.distance_to(npc_position)
+			if distance < nearest_distance:
+				nearest_distance = distance
+				nearby_npc_id = String(npc_data.get("id", ""))
+		if npc_interact_button != null:
+			npc_interact_button.visible = nearby_npc_id != ""
+	else:
+		if npc_interact_button != null:
+			npc_interact_button.visible = false
+	if village_button != null:
+		village_button.visible = current_area != "village" and modal_root == null
+	if current_area == "village":
+		quest_label.text = "القرية الآمنة | تحدث مع السكان لقبول المهام"
+	elif current_area == "forest" and enemies_defeated >= quest_goal and bosses_defeated < 1:
 		quest_label.text = "بقي حارس الأطلال! اهزم زعيم الغابة لفتح البوابة"
 	elif current_area == "forest" and enemies_defeated >= quest_goal and not near_portal:
 		quest_label.text = "أُزيل الحراس! اتجه إلى بوابة الأطلال"
@@ -111,12 +139,14 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		world_root.queue_free()
 		world_root = null
 	enemies.clear()
+	npc_interactions.clear()
+	nearby_npc_id = ""
 
 	world_root = Node2D.new()
 	world_root.name = "World_" + area_name
 	add_child(world_root)
 
-	var pack_name := "voxel-forest-ruins" if area_name == "forest" else "voxel-dungeon"
+	var pack_name := "voxel-dungeon" if area_name == "dungeon" else "voxel-forest-ruins"
 	var tile_set := _make_tile_set(pack_name)
 	var floor_layer := TileMapLayer.new()
 	floor_layer.name = "Ground"
@@ -140,7 +170,7 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		player.health_changed.connect(_update_hud)
 		player.mana_changed.connect(_update_hud)
 		player.player_died.connect(_on_player_died)
-		player.position = Vector2(250, 790) if area_name == "forest" else Vector2(180, 790)
+		player.position = Vector2(780, 790) if area_name == "village" else (Vector2(250, 790) if area_name == "forest" else Vector2(180, 790))
 		_apply_player_stats()
 		if has_save:
 			player.health = clampi(saved_health, 1, player.max_health)
@@ -150,8 +180,9 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		world_root.add_child(player)
 		player.position = Vector2(180, 790)
 
-	if area_name == "forest":
+	if area_name == "village":
 		_add_village_characters()
+	elif area_name == "forest":
 		_spawn_enemy("moss_slime", "voxel-forest-ruins", Vector2(600, 600), 1)
 		_spawn_enemy("canopy_spider", "voxel-forest-ruins", Vector2(825, 475), 1)
 		_spawn_enemy("oak_treant", "voxel-forest-ruins", Vector2(1080, 630), 1)
@@ -219,11 +250,18 @@ func _paint_map(floor_layer: TileMapLayer, wall_layer: TileMapLayer, area_name: 
 	for y in range(MAP_HEIGHT):
 		for x in range(MAP_WIDTH):
 			var floor_id := rng.randi_range(16, 31)
-			var path_center := 5 + int(float(y) * 0.78)
-			if abs(x - path_center) <= 1 or (y > 21 and x < 15):
-				floor_id = rng.randi_range(0, 15)
-			if area_name == "dungeon":
-				floor_id = rng.randi_range(0, 15) if rng.randf() < 0.68 else rng.randi_range(16, 31)
+			if area_name == "village":
+				var main_road := y >= 14 and y <= 17
+				var cross_road := x >= 22 and x <= 24
+				var town_square := x >= 14 and x <= 33 and y >= 10 and y <= 22
+				if main_road or cross_road or town_square:
+					floor_id = rng.randi_range(0, 15)
+			else:
+				var path_center := 5 + int(float(y) * 0.78)
+				if abs(x - path_center) <= 1 or (y > 21 and x < 15):
+					floor_id = rng.randi_range(0, 15)
+				if area_name == "dungeon":
+					floor_id = rng.randi_range(0, 15) if rng.randf() < 0.68 else rng.randi_range(16, 31)
 			_set_tile(floor_layer, x, y, floor_id)
 
 	# A small pond and mossy pools give the outdoor area visual variation.
@@ -231,7 +269,7 @@ func _paint_map(floor_layer: TileMapLayer, wall_layer: TileMapLayer, area_name: 
 		for y in range(7, 10):
 			for x in range(24, 29):
 				_set_tile(floor_layer, x, y, 89 + rng.randi_range(0, 3))
-	else:
+	elif area_name == "dungeon":
 		for y in range(18, 21):
 			for x in range(22, 26):
 				_set_tile(floor_layer, x, y, 280 + rng.randi_range(0, 3))
@@ -248,30 +286,36 @@ func _paint_map(floor_layer: TileMapLayer, wall_layer: TileMapLayer, area_name: 
 		_set_tile(wall_layer, MAP_WIDTH - 1, y, 57)
 		_set_tile(wall_layer, MAP_WIDTH - 2, y, 39)
 
-	# Broken inner walls create lanes and small combat arenas.
-	for x in range(14, 21):
-		if x not in [16, 17]:
-			_set_tile(wall_layer, x, 12, 48)
-	for y in range(12, 19):
-		if y not in [15, 16]:
-			_set_tile(wall_layer, 21, y, 57)
-	for x in range(29, 37):
-		if x not in [33]:
-			_set_tile(wall_layer, x, 22, 48)
-	for y in range(5, 11):
-		_set_tile(wall_layer, 36, y, 57)
+	if area_name != "village":
+		# Broken inner walls create lanes and small combat arenas.
+		for x in range(14, 21):
+			if x not in [16, 17]:
+				_set_tile(wall_layer, x, 12, 48)
+		for y in range(12, 19):
+			if y not in [15, 16]:
+				_set_tile(wall_layer, 21, y, 57)
+		for x in range(29, 37):
+			if x not in [33]:
+				_set_tile(wall_layer, x, 22, 48)
+		for y in range(5, 11):
+			_set_tile(wall_layer, 36, y, 57)
 
-	# Broken top stones, old pillars and a few traps.
-	for point in [Vector2i(9, 8), Vector2i(10, 8), Vector2i(31, 8), Vector2i(32, 8), Vector2i(13, 25), Vector2i(14, 25)]:
-		_set_tile(wall_layer, point.x, point.y, 35)
-	for point in [Vector2i(26, 16), Vector2i(27, 16), Vector2i(28, 16)]:
-		_set_tile(wall_layer, point.x, point.y, 704)
+		# Broken top stones, old pillars and a few traps.
+		for point in [Vector2i(9, 8), Vector2i(10, 8), Vector2i(31, 8), Vector2i(32, 8), Vector2i(13, 25), Vector2i(14, 25)]:
+			_set_tile(wall_layer, point.x, point.y, 35)
+		for point in [Vector2i(26, 16), Vector2i(27, 16), Vector2i(28, 16)]:
+			_set_tile(wall_layer, point.x, point.y, 704)
 
 func _add_world_collisions(area_name: String) -> void:
 	_add_solid_rect(Vector2(MAP_WIDTH * TILE_SIZE * 0.5, 36), Vector2(MAP_WIDTH * TILE_SIZE, 64))
 	_add_solid_rect(Vector2(MAP_WIDTH * TILE_SIZE * 0.5, MAP_HEIGHT * TILE_SIZE - 36), Vector2(MAP_WIDTH * TILE_SIZE, 64))
 	_add_solid_rect(Vector2(36, MAP_HEIGHT * TILE_SIZE * 0.5), Vector2(64, MAP_HEIGHT * TILE_SIZE))
 	_add_solid_rect(Vector2(MAP_WIDTH * TILE_SIZE - 36, MAP_HEIGHT * TILE_SIZE * 0.5), Vector2(64, MAP_HEIGHT * TILE_SIZE))
+	if area_name == "village":
+		_add_solid_rect(Vector2(270, 435), Vector2(145, 104))
+		_add_solid_rect(Vector2(490, 435), Vector2(170, 104))
+		_add_solid_rect(Vector2(1110, 435), Vector2(145, 104))
+		return
 	_add_solid_rect(Vector2(21 * TILE_SIZE, 13 * TILE_SIZE), Vector2(32, 7 * TILE_SIZE))
 	_add_solid_rect(Vector2(25 * TILE_SIZE, 22 * TILE_SIZE), Vector2(8 * TILE_SIZE, 32))
 	_add_solid_rect(Vector2(36 * TILE_SIZE, 8 * TILE_SIZE), Vector2(32, 6 * TILE_SIZE))
@@ -294,12 +338,14 @@ func _add_solid_rect(center: Vector2, size: Vector2) -> void:
 
 func _add_village_characters() -> void:
 	_add_village_architecture()
-	_add_npc("Mage1_without_shadow.png", Vector2(330, 640), "التاجر الحكيم", Vector2(64, 52), 1.25)
-	_add_npc("Mage2_without_shadow.png", Vector2(430, 590), "معلمة السحر", Vector2(64, 52), 1.25)
-	_add_npc("Mage3_without_shadow.png", Vector2(500, 670), "حارسة الشفاء", Vector2(64, 52), 1.25)
-	_add_npc("Mage4_without_shadow.png", Vector2(590, 560), "دليل الأطلال", Vector2(64, 52), 1.25)
-	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(245, 560), "حارس القرية", Vector2(32, 32), 1.5)
-	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(430, 770), "أحد أهل القرية", Vector2(32, 32), 1.5)
+	_add_npc("Mage1_without_shadow.png", Vector2(360, 625), "التاجر الحكيم", Vector2(64, 52), 1.25, "merchant")
+	_add_npc("Mage2_without_shadow.png", Vector2(545, 625), "معلمة السحر", Vector2(64, 52), 1.25, "trainer")
+	_add_npc("Mage3_without_shadow.png", Vector2(790, 625), "حارسة الشفاء", Vector2(64, 52), 1.25, "healer")
+	_add_npc("Mage4_without_shadow.png", Vector2(1035, 625), "دليل الأطلال", Vector2(64, 52), 1.25, "guide")
+	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(610, 810), "حارس القرية", Vector2(32, 32), 1.5, "guard")
+	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(850, 810), "جامع الأعشاب", Vector2(32, 32), 1.5, "herbalist")
+	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(1110, 810), "المغامر العائد", Vector2(32, 32), 1.5, "adventurer")
+	_add_portal_marker(Vector2(780, 955), "ميدان القرية")
 
 func _add_village_architecture() -> void:
 	var exterior_path := "res://assets/village/Exterior.png"
@@ -307,12 +353,14 @@ func _add_village_architecture() -> void:
 		var exterior: Texture2D = load(exterior_path)
 		_add_atlas_prop(exterior, Rect2(0, 16, 160, 128), Vector2(270, 435), 1.05, 2)
 		_add_atlas_prop(exterior, Rect2(256, 16, 192, 128), Vector2(490, 435), 0.96, 2)
+		_add_atlas_prop(exterior, Rect2(0, 16, 160, 128), Vector2(1110, 435), 1.02, 2)
 		_add_atlas_prop(exterior, Rect2(164, 65, 95, 24), Vector2(380, 354), 1.0, 3)
 	var flags_path := "res://assets/village/Flags_animation.png"
 	if ResourceLoader.exists(flags_path):
 		var flags: Texture2D = load(flags_path)
 		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(205, 360), 1.0, 3)
 		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(548, 360), 1.0, 3)
+		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(1110, 350), 1.0, 3)
 
 func _add_atlas_prop(texture: Texture2D, region: Rect2, world_position: Vector2, scale_value: float, draw_layer: int) -> void:
 	var atlas := AtlasTexture.new()
@@ -326,7 +374,7 @@ func _add_atlas_prop(texture: Texture2D, region: Rect2, world_position: Vector2,
 	prop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	world_root.add_child(prop)
 
-func _add_npc(file_name: String, world_position: Vector2, title: String, cell_size: Vector2, scale_value: float) -> void:
+func _add_npc(file_name: String, world_position: Vector2, title: String, cell_size: Vector2, scale_value: float, npc_id: String = "") -> void:
 	var path := "res://assets/npcs/" + file_name
 	if not ResourceLoader.exists(path):
 		return
@@ -341,6 +389,8 @@ func _add_npc(file_name: String, world_position: Vector2, title: String, cell_si
 	actor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	actor.z_index = 3
 	world_root.add_child(actor)
+	if npc_id != "":
+		npc_interactions.append({"id": npc_id, "position": world_position})
 	var label := Label.new()
 	label.text = title
 	label.position = world_position + Vector2(-78, -60)
@@ -409,6 +459,8 @@ func _spawn_world_trap(world_position: Vector2, trap_level: int) -> void:
 	world_root.add_child(trap)
 
 func _spawn_world_resources(area_name: String) -> void:
+	if area_name == "village":
+		return
 	if area_name == "forest":
 		_spawn_pickup("wood", 2, Vector2(720, 350), 85.0)
 		_spawn_pickup("wood", 3, Vector2(1010, 850), 95.0)
@@ -449,8 +501,12 @@ func _on_pickup_collected(resource_id: String, amount: int, pickup_position: Vec
 			wood += amount
 		"herbs":
 			herbs += amount
+			if side_quests_accepted.has("herbs"):
+				side_quest_herbs += amount
 		"ore":
 			ore += amount
+			if side_quests_accepted.has("ore"):
+				side_quest_ore += amount
 		"crystals":
 			crystals += amount
 		"health_potion":
@@ -478,6 +534,8 @@ func _resource_arabic_name(resource_id: String) -> String:
 
 func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector2, creature_id: String, pack_id: String, spawn_position: Vector2, enemy_level: int, boss: bool, area_name: String, counts_for_quest: bool) -> void:
 	experience += xp_reward
+	if area_name == "forest" and side_quests_accepted.has("hunt"):
+		side_quest_kills += 1
 	if counts_for_quest:
 		enemies_defeated += 1
 		if boss:
@@ -750,6 +808,22 @@ func _build_user_interface() -> void:
 	portal_button.offset_bottom = -18
 	portal_button.visible = false
 
+	npc_interact_button = _add_ui_button(hud_root, "تحدث", Callable(self, "_interact_nearby_npc"), Vector2(150, 50))
+	npc_interact_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	npc_interact_button.offset_left = -75
+	npc_interact_button.offset_right = 75
+	npc_interact_button.offset_top = -72
+	npc_interact_button.offset_bottom = -14
+	npc_interact_button.visible = false
+
+	village_button = _add_ui_button(hud_root, "العودة إلى القرية", Callable(self, "_return_to_village"), Vector2(190, 48))
+	village_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	village_button.offset_left = -95
+	village_button.offset_right = 95
+	village_button.offset_top = -132
+	village_button.offset_bottom = -80
+	village_button.visible = false
+
 func _on_stick_input(event: InputEvent) -> void:
 	if player == null or modal_root != null:
 		return
@@ -850,6 +924,7 @@ func _show_panel(kind: String) -> void:
 		"settings": title_text = "الإعدادات والحفظ"
 		"character": title_text = "شخصيات القرية"
 		"quest": title_text = "دفتر المهام"
+		"npc": title_text = _npc_title(active_npc_id)
 		"defeat": title_text = "سقط البطل"
 		"victory": title_text = "انتصرت على زعماء الزنزانة!"
 	body.add_child(_make_label(title_text, 25, Color(1.0, 0.84, 0.52)))
@@ -900,13 +975,16 @@ func _show_panel(kind: String) -> void:
 			body.add_child(_make_label("قوة السيف: %d" % (16 + bonus_attack), 15, Color(0.92, 0.92, 0.84)))
 			body.add_child(_make_label("الدفاع: %d" % bonus_armor, 15, Color(0.92, 0.92, 0.84)))
 			body.add_child(_make_label("الحياة القصوى: %d" % (150 + (level - 1) * 12), 15, Color(1.0, 0.75, 0.68)))
-			body.add_child(_make_label("السحرة الأربعة الذين رفعتهم يعيشون في القرية ويساعدونك.", 14, Color(0.75, 0.9, 0.77)))
+			body.add_child(_make_label("في القرية تاجر ومعلمة سحر ومعالجة ودليل وحارس ومغامران. اقترب منهم واضغط تحدث.", 14, Color(0.75, 0.9, 0.77)))
 			_add_ui_button(body, "افتح المهارات", Callable(self, "_show_skills"), Vector2(0, 42))
 		"quest":
 			body.add_child(_make_label("الغابة: اهزم %d حارسًا وزعيم الأطلال، ثم افتح البوابة." % quest_goal, 16, Color(0.84, 0.95, 0.78)))
 			body.add_child(_make_label("الزنزانة: اهزم جميع الحراس الـ%d، ويجب هزيمة الزعماء الثلاثة." % dungeon_quest_goal, 14, Color(0.77, 0.85, 0.92)))
-			body.add_child(_make_label("اجمع العملات والموارد من الأرض والصناديق، واصنع جرعات وطوّر سلاحك.", 14, Color(0.97, 0.84, 0.59)))
+			body.add_child(_make_label("مهام السكان: الصيد %d/5 | الأعشاب %d/4 | الخام %d/5" % [side_quest_kills, side_quest_herbs, side_quest_ore], 14, Color(0.97, 0.84, 0.59)))
+			body.add_child(_make_label("المهام المقبولة: " + (", ".join(side_quests_accepted) if not side_quests_accepted.is_empty() else "لا توجد"), 13, Color(0.78, 0.88, 0.79)))
 			_add_ui_button(body, "المتابعة", Callable(self, "_close_panel"), Vector2(0, 44))
+		"npc":
+			_add_npc_dialogue_actions(body)
 		"defeat":
 			body.add_child(_make_label("سقطت في المعركة، لكن أغراضك ومستواك محفوظة. ستعود للقرية بصحة 65%.", 16, Color(0.92, 0.84, 0.75)))
 			_add_ui_button(body, "العودة للقرية واستعادة الصحة", Callable(self, "_revive_at_village"), Vector2(0, 44))
@@ -919,15 +997,145 @@ func _show_panel(kind: String) -> void:
 	if kind not in ["home", "defeat", "victory"]:
 		_add_ui_button(body, "إغلاق", Callable(self, "_close_panel"), Vector2(0, 40))
 
+func _interact_nearby_npc() -> void:
+	if nearby_npc_id == "":
+		return
+	active_npc_id = nearby_npc_id
+	_show_panel("npc")
+
+func _npc_title(npc_id: String) -> String:
+	match npc_id:
+		"merchant": return "التاجر الحكيم"
+		"trainer": return "معلمة السحر"
+		"healer": return "حارسة الشفاء"
+		"guide": return "دليل الأطلال"
+		"guard": return "حارس القرية"
+		"herbalist": return "جامع الأعشاب"
+		"adventurer": return "المغامر العائد"
+	return "أحد سكان القرية"
+
+func _npc_dialogue(npc_id: String) -> String:
+	match npc_id:
+		"merchant": return "أهلاً بك يا بطل. عندي جرعات ومعدات تساعدك في رحلتك."
+		"trainer": return "تعلّم التحكم بالمانا وافتح مهارات جديدة كلما ارتفع مستواك."
+		"healer": return "أستطيع تضميد جراحك واستعادة جزء من المانا مقابل 15 قطعة ذهب."
+		"guide": return "الغابة خطرة، لكن طريق الأطلال يبدأ من هناك. خذ جرعاتك قبل الرحيل."
+		"guard": return "وحوش الغابة تقترب من الطريق. ساعدني في إبعاد خمسة منها."
+		"herbalist": return "أحتاج أربعة أعشاب طبية من أطراف الغابة لأجهز علاجاً للسكان."
+		"adventurer": return "عدت من الزنزانة. أحضر لي خمسة خامات من مناجم الغابة وسأكافئك."
+	return "مرحباً بك في قرية الوادي."
+
+func _npc_action_button(parent: VBoxContainer, title: String, callback: Callable) -> void:
+	_add_ui_button(parent, title, callback, Vector2(0, 42))
+
+func _add_npc_dialogue_actions(parent: VBoxContainer) -> void:
+	match active_npc_id:
+		"merchant":
+			_npc_action_button(parent, "فتح المتجر", Callable(self, "_show_shop"))
+		"trainer":
+			_npc_action_button(parent, "تعلم المهارات", Callable(self, "_show_skills"))
+		"healer":
+			_npc_action_button(parent, "علاج واستعادة المانا — 15 ذهب", Callable(self, "_use_village_healer"))
+		"guide":
+			_npc_action_button(parent, "انطلق إلى غابة الأطلال", Callable(self, "_travel_to_forest"))
+			_npc_action_button(parent, "عرض دفتر المهام", Callable(self, "_show_quest"))
+		"guard":
+			_add_side_quest_action(parent, "hunt", "اهزم خمسة وحوش في الغابة", 5)
+		"herbalist":
+			_add_side_quest_action(parent, "herbs", "اجمع أربعة أعشاب طبية", 4)
+		"adventurer":
+			_add_side_quest_action(parent, "ore", "اجمع خمسة خامات", 5)
+	_npc_action_button(parent, "دفتر المهام", Callable(self, "_show_quest"))
+
+func _use_village_healer() -> void:
+	if player == null or current_area != "village":
+		return
+	if player.health >= player.max_health and player.mana >= player.max_mana:
+		_show_toast("أنت بكامل صحتك وماناك")
+		return
+	if gold < 15:
+		_show_toast("تحتاج إلى 15 قطعة ذهب للعلاج")
+		return
+	gold -= 15
+	player.restore_health(70)
+	player.restore_mana(25)
+	_save_game(false)
+	_show_toast("تم علاجك واستعادة المانا")
+	_show_panel("npc")
+
+func _side_quest_progress(quest_id: String) -> int:
+	match quest_id:
+		"hunt": return side_quest_kills
+		"herbs": return side_quest_herbs
+		"ore": return side_quest_ore
+	return 0
+
+func _side_quest_goal(quest_id: String) -> int:
+	match quest_id:
+		"hunt": return 5
+		"herbs": return 4
+		"ore": return 5
+	return 1
+
+func _side_quest_complete(quest_id: String) -> bool:
+	return side_quests_accepted.has(quest_id) and _side_quest_progress(quest_id) >= _side_quest_goal(quest_id)
+
+func _add_side_quest_action(parent: VBoxContainer, quest_id: String, description: String, target: int) -> void:
+	var button: Button
+	if side_quests_claimed.has(quest_id):
+		button = _add_ui_button(parent, description + " — مكتملة", func(): _show_toast("أنجزت هذه المهمة سابقاً"), Vector2(0, 42))
+		button.disabled = true
+	elif side_quests_accepted.has(quest_id):
+		if _side_quest_complete(quest_id):
+			button = _add_ui_button(parent, "استلام المكافأة — " + description, func(): _claim_side_quest(quest_id), Vector2(0, 42))
+		else:
+			button = _add_ui_button(parent, description + " (%d/%d)" % [_side_quest_progress(quest_id), target], func(): _show_toast("أكمل المطلوب ثم عد إليّ"), Vector2(0, 42))
+			button.disabled = true
+	else:
+		button = _add_ui_button(parent, "قبول المهمة: " + description, func(): _accept_side_quest(quest_id), Vector2(0, 42))
+
+func _accept_side_quest(quest_id: String) -> void:
+	if quest_id not in ["hunt", "herbs", "ore"] or side_quests_claimed.has(quest_id) or side_quests_accepted.has(quest_id):
+		return
+	side_quests_accepted.append(quest_id)
+	match quest_id:
+		"hunt": side_quest_kills = 0
+		"herbs": side_quest_herbs = 0
+		"ore": side_quest_ore = 0
+	_save_game(false)
+	_show_panel("npc")
+	_show_toast("قُبلت المهمة! عد إلى صاحبها بعد إكمالها.")
+
+func _claim_side_quest(quest_id: String) -> void:
+	if not _side_quest_complete(quest_id):
+		return
+	side_quests_accepted.erase(quest_id)
+	side_quests_claimed.append(quest_id)
+	match quest_id:
+		"hunt":
+			gold += 80
+			experience += 55
+		"herbs":
+			gold += 45
+			health_potions += 1
+		"ore":
+			gold += 55
+			skill_points += 1
+	_check_level_up()
+	_save_game(false)
+	_show_panel("npc")
+	_show_toast("استلمت مكافأة المهمة!")
+
 func _panel_subtitle(kind: String) -> String:
 	match kind:
-		"home": return "استكشف الغابة، قاتل الوحوش، اجمع الذهب، وطوّر فارس السيف."
+		"home": return "ابدأ من قرية الوادي، تعرف على سكانها، ثم انطلق للغابة والزنزانة."
 		"shop": return "اشتر جرعات ومعدات أفضل من التاجر الموجود في القرية."
 		"skills": return "افتح المهارات باستخدام نقاط التطور التي تكسبها عند رفع المستوى."
 		"inventory": return "استخدم الجرعات أثناء الرحلة لاستعادة الصحة والمانا."
 		"settings": return "احفظ تقدمك وأوقف الأصوات أو أعد إلى القائمة."
 		"character": return "السحرة الأربعة والمقاتل والمواطن من صورك موجودون في القرية."
-		"quest": return "أنجز مهام المنطقة حتى تفتح الطريق إلى الزعيم."
+		"quest": return "تابع مهام الغابة والزنزانة والمهام الجانبية التي يعطيك إياها السكان."
+		"npc": return _npc_dialogue(active_npc_id)
 		"defeat": return "انتهت هذه المحاولة."
 		"victory": return "هزمت زعماء زنزانة الحجر وحصلت على غنائمهم."
 	return ""
@@ -942,15 +1150,15 @@ func _add_skill_button(parent: VBoxContainer, skill_id: String, title: String, d
 	parent.add_child(detail)
 
 func _revive_at_village() -> void:
-	current_area = "forest"
+	current_area = "village"
 	enemies_defeated = 0
 	bosses_defeated = 0
 	saved_health = maxi(1, int(round(float(150 + (level - 1) * 12) * 0.65)))
 	saved_mana = maxi(0, int(round(float(60 + (level - 1) * 5) * 0.50)))
-	saved_player_x = 250.0
+	saved_player_x = 780.0
 	saved_player_y = 790.0
 	has_save = true
-	_build_area("forest", true)
+	_build_area("village", true)
 	_close_panel()
 	is_game_started = true
 	_save_game()
@@ -976,9 +1184,14 @@ func _new_game() -> void:
 	has_save = false
 	saved_health = 150
 	saved_mana = 60
-	saved_player_x = 250.0
+	saved_player_x = 780.0
 	saved_player_y = 790.0
-	_build_area("forest", true)
+	side_quests_accepted.clear()
+	side_quests_claimed.clear()
+	side_quest_kills = 0
+	side_quest_herbs = 0
+	side_quest_ore = 0
+	_build_area("village", true)
 	_close_panel()
 	is_game_started = true
 	_save_game()
@@ -1002,6 +1215,22 @@ func _return_to_forest() -> void:
 	enemies_defeated = 0
 	bosses_defeated = 0
 	_build_area("forest", false)
+	_close_panel()
+	_save_game()
+
+func _return_to_village() -> void:
+	_build_area("village", false)
+	if player != null:
+		player.position = Vector2(780, 790)
+	_close_panel()
+	_save_game()
+
+func _travel_to_forest() -> void:
+	if current_area != "village":
+		return
+	_build_area("forest", false)
+	if player != null:
+		player.position = Vector2(250, 790)
 	_close_panel()
 	_save_game()
 
@@ -1197,7 +1426,7 @@ func _update_hud() -> void:
 		dash_button.text = "اندفاع" if dash_cooldown <= 0.0 else "اندفاع %.1f" % dash_cooldown
 
 func _save_game(show_feedback: bool = true) -> void:
-	var player_position := Vector2(250, 790)
+	var player_position := Vector2(780, 790)
 	var hp := 150
 	var mana := 60
 	if player != null and is_instance_valid(player):
@@ -1221,6 +1450,11 @@ func _save_game(show_feedback: bool = true) -> void:
 		"current_area": current_area,
 		"enemies_defeated": enemies_defeated,
 		"bosses_defeated": bosses_defeated,
+		"side_quests_accepted": side_quests_accepted,
+		"side_quests_claimed": side_quests_claimed,
+		"side_quest_kills": side_quest_kills,
+		"side_quest_herbs": side_quest_herbs,
+		"side_quest_ore": side_quest_ore,
 		"health": hp,
 		"mana": mana,
 		"player_x": player_position.x,
@@ -1266,9 +1500,22 @@ func _load_game() -> void:
 			unlocked_skills.append(skill_name)
 	if not unlocked_skills.has("fireball"):
 		unlocked_skills.append("fireball")
-	current_area = String(data.get("current_area", "forest"))
-	if current_area not in ["forest", "dungeon"]:
-		current_area = "forest"
+	current_area = String(data.get("current_area", "village"))
+	if current_area not in ["village", "forest", "dungeon"]:
+		current_area = "village"
+	side_quests_accepted.clear()
+	for quest_id in data.get("side_quests_accepted", []):
+		var accepted_id := String(quest_id)
+		if accepted_id in ["hunt", "herbs", "ore"] and not side_quests_accepted.has(accepted_id):
+			side_quests_accepted.append(accepted_id)
+	side_quests_claimed.clear()
+	for quest_id in data.get("side_quests_claimed", []):
+		var claimed_id := String(quest_id)
+		if claimed_id in ["hunt", "herbs", "ore"] and not side_quests_claimed.has(claimed_id):
+			side_quests_claimed.append(claimed_id)
+	side_quest_kills = clampi(int(data.get("side_quest_kills", 0)), 0, 1000)
+	side_quest_herbs = clampi(int(data.get("side_quest_herbs", 0)), 0, 1000)
+	side_quest_ore = clampi(int(data.get("side_quest_ore", 0)), 0, 1000)
 	enemies_defeated = clampi(int(data.get("enemies_defeated", 0)), 0, dungeon_quest_goal)
 	bosses_defeated = clampi(int(data.get("bosses_defeated", 0)), 0, 3)
 	var max_saved_health := 150 + (level - 1) * 12
@@ -1279,12 +1526,12 @@ func _load_game() -> void:
 	saved_player_x = clampf(float(data.get("player_x", 250.0)), 96.0, MAP_WIDTH * TILE_SIZE - 96.0)
 	saved_player_y = clampf(float(data.get("player_y", 790.0)), 96.0, MAP_HEIGHT * TILE_SIZE - 96.0)
 	if loaded_health <= 0:
-		current_area = "forest"
+		current_area = "village"
 		enemies_defeated = 0
 		bosses_defeated = 0
 		saved_health = maxi(1, int(round(float(max_saved_health) * 0.65)))
 		saved_mana = int(round(float(max_saved_mana) * 0.50))
-		saved_player_x = 250.0
+		saved_player_x = 780.0
 		saved_player_y = 790.0
 	sound_enabled = bool(data.get("sound_enabled", true))
 	has_save = true
