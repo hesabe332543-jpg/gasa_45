@@ -470,6 +470,7 @@ func _play_state(action: String) -> void:
 func take_damage(amount: int) -> void:
 	if is_dead:
 		return
+	_spawn_damage_number(amount)
 	health = maxi(0, health - amount)
 	if health <= 0:
 		is_dead = true
@@ -485,6 +486,23 @@ func take_damage(amount: int) -> void:
 		hurt_timer = hurt_animation_duration
 		_play_state("hurt")
 	queue_redraw()
+
+func _spawn_damage_number(amount: int) -> void:
+	var damage_label := Label.new()
+	damage_label.text = str(amount)
+	damage_label.position = Vector2(-20, -_clip_size.y * 0.78)
+	damage_label.size = Vector2(40, 24)
+	damage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	damage_label.add_theme_font_size_override("font_size", 19 if is_boss else 16)
+	damage_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35) if is_boss else Color(1.0, 0.96, 0.78))
+	damage_label.add_theme_color_override("font_outline_color", Color(0.12, 0.06, 0.03, 0.95))
+	damage_label.add_theme_constant_override("outline_size", 3)
+	damage_label.z_index = 12
+	add_child(damage_label)
+	var tween := create_tween()
+	tween.tween_property(damage_label, "position", damage_label.position + Vector2(0, -30), 0.62).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(damage_label, "modulate:a", 0.0, 0.62)
+	tween.finished.connect(damage_label.queue_free)
 
 func _draw() -> void:
 	if is_dead:
