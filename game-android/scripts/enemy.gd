@@ -120,7 +120,7 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 			aggro_range = 275.0
 			attack_interval = 2.30
 		"ruin_golem":
-			max_health = 230 + level * 22
+			max_health = 210 + level * 18
 			move_speed = 29.0 + level
 			contact_damage = 16 + level
 			attack_range = 70.0
@@ -157,14 +157,14 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 			aggro_range = 240.0
 			attack_interval = 1.80
 		"orc_chieftain":
-			max_health = 230 + level * 21
+			max_health = 210 + level * 18
 			move_speed = 43.0 + level
 			contact_damage = 17 + level
 			attack_range = 64.0
 			aggro_range = 330.0
 			attack_interval = 2.10
 		"golem_magma":
-			max_health = 270 + level * 22
+			max_health = 235 + level * 20
 			move_speed = 29.0 + level
 			contact_damage = 18 + level
 			attack_range = 72.0
