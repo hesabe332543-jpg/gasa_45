@@ -1,7 +1,7 @@
 extends CharacterBody2D
 class_name AdventureEnemy
 
-signal defeated(gold_reward: int, xp_reward: int)
+signal defeated(gold_reward: int, xp_reward: int, death_position: Vector2)
 
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
 
@@ -45,8 +45,8 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 
 	max_health = (220 if boss else 30) + level * (45 if boss else 8)
 	health = max_health
-	gold_reward = 90 if boss else 5 + level * 2
-	xp_reward = 180 if boss else 12 + level * 4
+	gold_reward = 180 + level * 18 if boss else 9 + level * 4
+	xp_reward = 260 + level * 35 if boss else 16 + level * 6
 	leash_range = 520.0 if boss else 390.0
 
 	match creature_id:
@@ -98,6 +98,42 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 			attack_range = 64.0
 			aggro_range = 325.0
 			attack_interval = 1.85
+		"ruin_golem", "golem_magma":
+			move_speed = 31.0 + level
+			contact_damage = 25 + level * 4
+			attack_range = 72.0
+			aggro_range = 350.0
+			attack_interval = 2.0
+		"grove_watcher":
+			move_speed = 39.0 + level
+			contact_damage = 13 + level * 3
+			attack_range = 58.0
+			aggro_range = 240.0
+			attack_interval = 1.55
+		"bat":
+			move_speed = 96.0 + level * 2.0
+			contact_damage = 7 + level * 2
+			attack_range = 39.0
+			aggro_range = 280.0
+			attack_interval = 0.82
+		"orc":
+			move_speed = 57.0 + level
+			contact_damage = 15 + level * 3
+			attack_range = 50.0
+			aggro_range = 235.0
+			attack_interval = 1.35
+		"knight":
+			move_speed = 46.0 + level
+			contact_damage = 18 + level * 3
+			attack_range = 52.0
+			aggro_range = 250.0
+			attack_interval = 1.45
+		"orc_chieftain":
+			move_speed = 48.0 + level
+			contact_damage = 24 + level * 4
+			attack_range = 66.0
+			aggro_range = 330.0
+			attack_interval = 1.75
 		_:
 			move_speed = 52.0 + level * 2.4
 			contact_damage = 7 + level * 2
@@ -201,7 +237,7 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		death_timer -= delta
 		if death_timer <= 0.0:
-			defeated.emit(gold_reward, xp_reward)
+			defeated.emit(gold_reward, xp_reward, global_position)
 			queue_free()
 		return
 
