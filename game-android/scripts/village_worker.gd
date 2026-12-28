@@ -25,7 +25,7 @@ func _build_worker_animation() -> void:
 		frames.remove_animation("default")
 	var directions := ["down", "left", "right", "up"]
 	for row in range(directions.size()):
-		var animation_name := "walk_" + directions[row]
+		var animation_name: String = "walk_" + String(directions[row])
 		frames.add_animation(animation_name)
 		frames.set_animation_loop(animation_name, true)
 		frames.set_animation_speed(animation_name, 8.0)

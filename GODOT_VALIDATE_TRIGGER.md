@@ -11,3 +11,5 @@ Check:
 Do not export an APK. Do not treat headless validation as a physical Android playtest.
 
 Validation attempt after the building-cost indentation correction: 0676b8dfea52a6fa3fbd66acb838567cb9195a7f
+
+Explicit String typing fix for worker and companion animation names. Re-run the Godot parser and scene smoke test.
