@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#39b7e9"/><stop offset="1" stop-color="#173f68"/></linearGradient>
+ <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff0a0"/><stop offset=".5" stop-color="#e5a72c"/><stop offset="1" stop-color="#8b4b13"/></linearGradient>
+ <linearGradient id="cape" x2="1" y2="1"><stop stop-color="#ff5c46"/><stop offset="1" stop-color="#9b1728"/></linearGradient>
+ <linearGradient id="steel" x2="0" y2="1"><stop stop-color="#f5fbff"/><stop offset="1" stop-color="#718aa6"/></linearGradient>
+</defs>
+<rect width="512" height="512" rx="104" fill="#182d32"/>
+<rect x="18" y="18" width="476" height="476" rx="92" fill="url(#sky)" stroke="url(#gold)" stroke-width="16"/>
+<path d="M30 305 130 165 202 252 286 135 482 320V474H30Z" fill="#315c61"/>
+<path d="m30 324 105-98 76 72 90-115 181 147v144H30Z" fill="#286b4e"/>
+<path d="M30 380Q125 290 220 375T482 350V480H30Z" fill="#174532"/>
+<path d="M330 110 420 85 465 150 465 275 385 275 350 220Z" fill="#a9b8b7" stroke="#4c6873" stroke-width="10"/>
+<path d="M365 274V188Q365 150 410 150Q455 150 455 188V274Z" fill="#243d52"/>
+<path d="M388 270V195Q388 171 410 171Q432 171 432 195V270Z" fill="#65d9f5"/>
+<path d="M90 355Q75 290 122 238L168 207 205 238 184 310 225 371 186 415 102 405Z" fill="url(#cape)" stroke="#631a28" stroke-width="8"/>
+<path d="M118 267 154 205 216 188 253 228 236 308 205 365 128 360Z" fill="#263c58" stroke="#d2b16b" stroke-width="9"/>
+<path d="M146 198Q145 143 195 126Q248 110 267 158L256 215 174 225Z" fill="#7b4227" stroke="#47281e" stroke-width="8"/>
+<path d="M150 169Q167 100 224 119L267 159 245 177 215 154 177 190Z" fill="#4a2a24"/>
+<path d="M171 180 194 178 200 188 174 194Z" fill="#f8e5b8"/>
+<path d="M212 180 235 176 239 186 215 193Z" fill="#f8e5b8"/>
+<path d="M185 218 220 215 209 238 189 237Z" fill="#d78b59"/>
+<path d="M245 295 340 380 329 395 222 321Z" fill="#87532e" stroke="#d6b16d" stroke-width="7"/>
+<path d="M328 386 460 442 344 406Z" fill="url(#steel)" stroke="#e9f4ff" stroke-width="7"/>
+<path d="M310 375 345 389 329 410 297 392Z" fill="url(#gold)"/>
+<path d="M82 410Q245 445 430 410L465 452Q255 500 48 452Z" fill="#3c2419" stroke="url(#gold)" stroke-width="12"/>
+<text x="256" y="453" text-anchor="middle" font-family="serif" font-size="35" font-weight="bold" fill="#fff0a0" stroke="#5c2b12" stroke-width="2" paint-order="stroke">حكاية الوادي</text>
+<path d="M256 28 269 51 294 55 276 73 280 98 256 86 232 98 236 73 218 55 243 51Z" fill="#bff7ff" stroke="#fff" stroke-width="4"/>
+</svg>
