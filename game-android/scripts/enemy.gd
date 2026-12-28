@@ -80,7 +80,7 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 		"oak_treant":
 			max_health = 64 + level * 12
 			move_speed = 31.0 + level
-			contact_damage = 12 + level * 2
+			contact_damage = 10 + level * 2
 			attack_range = 54.0
 			aggro_range = 185.0
 			attack_interval = 2.05
@@ -108,21 +108,21 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 		"skeleton":
 			max_health = 44 + level * 9
 			move_speed = 48.0 + level * 1.7
-			contact_damage = 10 + level
+			contact_damage = 8 + level
 			attack_range = 47.0
 			aggro_range = 220.0
 			attack_interval = 1.60
 		"golem":
 			max_health = 84 + level * 14
 			move_speed = 32.0 + level
-			contact_damage = 15 + level * 2
+			contact_damage = 13 + level
 			attack_range = 62.0
 			aggro_range = 275.0
 			attack_interval = 2.30
 		"ruin_golem":
 			max_health = 230 + level * 22
 			move_speed = 29.0 + level
-			contact_damage = 18 + level * 2
+			contact_damage = 16 + level
 			attack_range = 70.0
 			aggro_range = 320.0
 			attack_interval = 2.45
@@ -159,14 +159,14 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 		"orc_chieftain":
 			max_health = 230 + level * 21
 			move_speed = 43.0 + level
-			contact_damage = 17 + level * 2
+			contact_damage = 17 + level
 			attack_range = 64.0
 			aggro_range = 330.0
 			attack_interval = 2.10
 		"golem_magma":
 			max_health = 270 + level * 22
 			move_speed = 29.0 + level
-			contact_damage = 20 + level * 2
+			contact_damage = 18 + level
 			attack_range = 72.0
 			aggro_range = 350.0
 			attack_interval = 2.55
@@ -174,7 +174,7 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 			max_health = 38 + level * 8
 
 	if boss:
-		max_health = maxi(max_health, 250 + level * 18)
+		max_health = maxi(max_health, 230 + level * 16)
 		gold_reward = 110 + level * 25
 		xp_reward = 180 + level * 35
 		leash_range = 540.0
