@@ -36,9 +36,9 @@ func _draw() -> void:
 	var half_width := 42.0 * scale_factor
 	var top := -28.0 * scale_factor
 	var bottom := 20.0
-	var wall := palette.wall
-	var roof := palette.roof
-	var trim := palette.trim
+	var wall: Color = palette["wall"]
+	var roof: Color = palette["roof"]
+	var trim: Color = palette["trim"]
 
 	# Main building body and raised roof.
 	draw_rect(Rect2(-half_width, top, half_width * 2.0, bottom - top), wall, true)
