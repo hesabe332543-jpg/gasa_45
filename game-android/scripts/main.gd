@@ -403,9 +403,19 @@ func _on_pickup_collected(resource_id: String, amount: int, pickup_position: Vec
 		"chest":
 			gold += amount
 			crystals += rng.randi_range(1, 3)
-	_show_toast("جمعت %d %s" % [amount, resource_id] if resource_id != "chest" else "فتحت صندوق كنز! حصلت على ذهب وبلورات")
+			ore += 1
+	_show_toast("جمعت %d %s" % [amount, _resource_arabic_name(resource_id)] if resource_id != "chest" else "فتحت صندوق كنز! حصلت على ذهب وبلورات وخام")
 	_save_game()
 	_update_hud()
+
+func _resource_arabic_name(resource_id: String) -> String:
+	match resource_id:
+		"gold": return "قطعة ذهب"
+		"wood": return "خشب"
+		"herbs": return "عشب"
+		"ore": return "خام"
+		"crystals": return "بلورة"
+	return "غنيمة"
 
 func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector2, creature_id: String, pack_id: String, spawn_position: Vector2, enemy_level: int, boss: bool, area_name: String, counts_for_quest: bool) -> void:
 	experience += xp_reward
@@ -440,23 +450,33 @@ func _drop_resources(creature_id: String, death_position: Vector2) -> String:
 			drops["herbs"] = 1
 			if rng.randf() < 0.30:
 				drops["crystals"] = 1
-		"oak_treant", "ruin_golem", "grove_watcher":
+		"oak_treant", "grove_watcher":
 			drops["wood"] = rng.randi_range(2, 4)
 			drops["herbs"] = 1
+		"ruin_golem":
+			drops["wood"] = rng.randi_range(3, 5)
+			drops["ore"] = rng.randi_range(2, 3)
+			drops["crystals"] = rng.randi_range(1, 2)
 		"grove_stag":
 			drops["wood"] = rng.randi_range(1, 2)
 			drops["herbs"] = rng.randi_range(1, 2)
-		"goblin", "skeleton", "orc", "knight", "orc_chieftain":
+		"goblin", "skeleton", "orc", "knight":
 			drops["ore"] = rng.randi_range(1, 3)
+		"orc_chieftain":
+			drops["ore"] = rng.randi_range(4, 6)
+			drops["crystals"] = 1
 		"slime_green":
 			drops["crystals"] = rng.randi_range(1, 2)
 			if rng.randf() < 0.35:
 				drops["herbs"] = 1
 		"ghost", "bat":
 			drops["crystals"] = rng.randi_range(1, 2)
-		"golem", "golem_magma":
+		"golem":
 			drops["ore"] = rng.randi_range(3, 6)
 			drops["crystals"] = rng.randi_range(2, 4)
+		"golem_magma":
+			drops["ore"] = rng.randi_range(5, 8)
+			drops["crystals"] = rng.randi_range(3, 5)
 	for resource_id in drops.keys():
 		var amount := int(drops[resource_id])
 		_spawn_pickup(String(resource_id), amount, death_position + Vector2(rng.randf_range(-22.0, 22.0), rng.randf_range(-18.0, 18.0)))
@@ -691,7 +711,7 @@ func _show_panel(kind: String) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal_root.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(450, 480) if kind == "inventory" else Vector2(420, 390)
+	panel.custom_minimum_size = Vector2(450, 510) if kind == "inventory" else Vector2(420, 390)
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.12, 0.19, 0.15, 0.99), Color(0.78, 0.65, 0.38)))
 	center.add_child(panel)
 	var body := VBoxContainer.new()
@@ -708,7 +728,7 @@ func _show_panel(kind: String) -> void:
 		"character": title_text = "شخصيات القرية"
 		"quest": title_text = "دفتر المهام"
 		"defeat": title_text = "سقط البطل"
-		"victory": title_text = "انتصرت في الأطلال!"
+		"victory": title_text = "انتصرت على زعماء الزنزانة!"
 	body.add_child(_make_label(title_text, 25, Color(1.0, 0.84, 0.52)))
 	var sub := _make_label(_panel_subtitle(kind), 13, Color(0.78, 0.85, 0.76))
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -760,9 +780,9 @@ func _show_panel(kind: String) -> void:
 			body.add_child(_make_label("السحرة الأربعة الذين رفعتهم يعيشون في القرية ويساعدونك.", 14, Color(0.75, 0.9, 0.77)))
 			_add_ui_button(body, "افتح المهارات", Callable(self, "_show_skills"), Vector2(0, 42))
 		"quest":
-			body.add_child(_make_label("الغابة: اهزم %d حراس" % quest_goal, 16, Color(0.84, 0.95, 0.78)))
-			body.add_child(_make_label("المكافأة: ذهب وخبرة ونقطة مهارة.", 14, Color(0.97, 0.84, 0.59)))
-			body.add_child(_make_label("بعدها تفتح بوابة الزنزانة، وفي عمقها حارس حجري.", 14, Color(0.77, 0.85, 0.92)))
+			body.add_child(_make_label("الغابة: اهزم %d وحوش وافتح بوابة الأطلال." % quest_goal, 16, Color(0.84, 0.95, 0.78)))
+			body.add_child(_make_label("الزنزانة: اهزم %d حراس ومن بينهم ثلاثة زعماء." % dungeon_quest_goal, 14, Color(0.77, 0.85, 0.92)))
+			body.add_child(_make_label("اجمع العملات والموارد من الأرض والصناديق، واصنع جرعات وطوّر سلاحك.", 14, Color(0.97, 0.84, 0.59)))
 			_add_ui_button(body, "المتابعة", Callable(self, "_close_panel"), Vector2(0, 44))
 		"defeat":
 			body.add_child(_make_label("يمكنك الرجوع إلى القرية والمحاولة مرة أخرى. تقدمك محفوظ عند آخر حفظ.", 16, Color(0.92, 0.84, 0.75)))
@@ -786,7 +806,7 @@ func _panel_subtitle(kind: String) -> String:
 		"character": return "السحرة الأربعة والمقاتل والمواطن من صورك موجودون في القرية."
 		"quest": return "أنجز مهام المنطقة حتى تفتح الطريق إلى الزعيم."
 		"defeat": return "انتهت هذه المحاولة."
-		"victory": return "أحسنت! هذه أول معركة زعيم في الوادي."
+		"victory": return "هزمت زعماء زنزانة الحجر وحصلت على غنائمهم."
 	return ""
 
 func _add_skill_button(parent: VBoxContainer, skill_id: String, title: String, description: String, required_level: int, point_cost: int) -> void:
