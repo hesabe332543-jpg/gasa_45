@@ -367,6 +367,7 @@ func _physics_process(delta: float) -> void:
 func _begin_attack() -> void:
 	current_state = "attack"
 	velocity = Vector2.ZERO
+	queue_redraw()
 	active_attack_action = "attack"
 	if creature_id == "knight" and sprite.sprite_frames != null:
 		var quick_name := current_facing + "_attack_quick"
@@ -381,6 +382,7 @@ func _begin_attack() -> void:
 	_play_state("attack")
 
 func _resolve_attack() -> void:
+	queue_redraw()
 	if target == null or not is_instance_valid(target) or not target.has_method("receive_damage"):
 		return
 	if is_ranged:
@@ -476,6 +478,8 @@ func take_damage(amount: int) -> void:
 		_play_state("death")
 	else:
 		pending_attack = false
+		attack_timer = 0.0
+		active_attack_action = "attack"
 		hurt_timer = hurt_animation_duration
 		_play_state("hurt")
 	queue_redraw()
