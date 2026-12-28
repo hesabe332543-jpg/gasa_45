@@ -60,7 +60,7 @@ func _build_visual() -> void:
 	var icon_path := "res://assets/ui/resource_icons.svg"
 	if ResourceLoader.exists(icon_path):
 		var icon_texture: Texture2D = load(icon_path)
-		var icon_index := {"gold": 0, "wood": 1, "herbs": 2, "ore": 3, "crystals": 4, "chest": 5, "health_potion": 6, "mana_potion": 7}.get(resource_id, -1)
+		var icon_index: int = int({"gold": 0, "wood": 1, "herbs": 2, "ore": 3, "crystals": 4, "chest": 5, "health_potion": 6, "mana_potion": 7}.get(resource_id, -1))
 		if icon_index >= 0:
 			var atlas := AtlasTexture.new()
 			atlas.atlas = icon_texture
