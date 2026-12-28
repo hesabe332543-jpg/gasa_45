@@ -97,6 +97,9 @@ func _build_visual() -> void:
 		"ore":
 			_make_polygon(PackedVector2Array([Vector2(-13, 7), Vector2(-11, -5), Vector2(-3, -12), Vector2(9, -9), Vector2(14, 2), Vector2(8, 10), Vector2(-5, 12)]), Color(0.45, 0.49, 0.51))
 			_make_polygon(PackedVector2Array([Vector2(-3, -8), Vector2(7, -6), Vector2(10, -1), Vector2(0, -2)]), Color(0.72, 0.78, 0.79))
+		"stone":
+			_make_polygon(PackedVector2Array([Vector2(-14, 8), Vector2(-12, -4), Vector2(-5, -13), Vector2(8, -12), Vector2(14, -2), Vector2(11, 9), Vector2(-3, 13)]), Color(0.48, 0.47, 0.43))
+			_make_polygon(PackedVector2Array([Vector2(-6, -8), Vector2(3, -10), Vector2(8, -4), Vector2(-1, -2)]), Color(0.72, 0.70, 0.63))
 		"crystals":
 			_make_polygon(PackedVector2Array([Vector2(0, -15), Vector2(10, -4), Vector2(7, 10), Vector2(0, 14), Vector2(-7, 10), Vector2(-10, -4)]), Color(0.21, 0.76, 0.88))
 			_make_polygon(PackedVector2Array([Vector2(0, -12), Vector2(3, -3), Vector2(0, 5), Vector2(-3, -3)]), Color(0.78, 0.97, 1.0))
@@ -124,7 +127,8 @@ func _display_name() -> String:
 		"gold": return "ذهب"
 		"wood": return "خشب"
 		"herbs": return "عشب"
-		"ore": return "خام"
+		"ore": return "خام حديد"
+		"stone": return "حجر"
 		"crystals": return "بلور"
 		"chest": return "صندوق"
 		"health_potion": return "صحة"
