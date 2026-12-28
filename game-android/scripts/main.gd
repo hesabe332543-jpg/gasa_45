@@ -488,6 +488,8 @@ func _spawn_world_resources(area_name: String) -> void:
 		_spawn_pickup("crystals", 1, Vector2(940, 260), 120.0)
 		_spawn_pickup("wood", 2, Vector2(390, 930), 85.0)
 		_spawn_pickup("wood", 3, Vector2(1120, 720), 95.0)
+		_spawn_pickup("stone", 3, Vector2(850, 360), 105.0)
+		_spawn_pickup("stone", 3, Vector2(1240, 890), 105.0)
 		_spawn_pickup("herbs", 2, Vector2(900, 930), 65.0)
 		_spawn_pickup("ore", 2, Vector2(1370, 500), 110.0)
 		_spawn_pickup("health_potion", 1, Vector2(650, 740), 150.0)
@@ -505,22 +507,30 @@ func _spawn_world_resources(area_name: String) -> void:
 		_spawn_pickup("herbs", 2, Vector2(350, 760), 75.0)
 		_spawn_pickup("herbs", 1, Vector2(1280, 350), 75.0)
 		_spawn_pickup("wood", 2, Vector2(500, 500), 95.0)
+		_spawn_pickup("stone", 4, Vector2(620, 500), 105.0)
+		_spawn_pickup("stone", 3, Vector2(1160, 860), 105.0)
 		_spawn_pickup("health_potion", 1, Vector2(760, 920), 150.0)
 		_spawn_pickup("mana_potion", 1, Vector2(1380, 550), 150.0)
 		_spawn_pickup("chest", 95, Vector2(1450, 420))
 
 func _on_pickup_collected(resource_id: String, amount: int, pickup_position: Vector2) -> void:
+	var received := amount
 	match resource_id:
 		"gold":
 			gold += amount
 		"wood":
-			wood += amount
+			received += _building_level("lumbermill")
+			wood += received
+		"stone":
+			received += _building_level("quarry")
+			stone += received
 		"herbs":
 			herbs += amount
 			if side_quests_accepted.has("herbs"):
 				side_quest_herbs += amount
 		"ore":
-			ore += amount
+			received += _building_level("smithy")
+			ore += received
 			if side_quests_accepted.has("ore"):
 				side_quest_ore += amount
 		"crystals":
@@ -533,7 +543,10 @@ func _on_pickup_collected(resource_id: String, amount: int, pickup_position: Vec
 			gold += amount
 			crystals += rng.randi_range(1, 3)
 			ore += 1
-	_show_toast("جمعت %d %s" % [amount, _resource_arabic_name(resource_id)] if resource_id != "chest" else "فتحت صندوق كنز! حصلت على ذهب وبلورات وخام")
+	if resource_id == "chest":
+		_show_toast("فتحت صندوق كنز! حصلت على ذهب وبلورات وخام")
+	else:
+		_show_toast("جمعت %d %s" % [received, _resource_arabic_name(resource_id)])
 	_save_game()
 	_update_hud()
 
@@ -541,8 +554,9 @@ func _resource_arabic_name(resource_id: String) -> String:
 	match resource_id:
 		"gold": return "قطعة ذهب"
 		"wood": return "خشب"
+		"stone": return "حجر"
 		"herbs": return "عشب"
-		"ore": return "خام"
+		"ore": return "خام حديد"
 		"crystals": return "بلورة"
 		"health_potion": return "جرعة صحة"
 		"mana_potion": return "جرعة مانا"
@@ -595,6 +609,7 @@ func _drop_resources(creature_id: String, death_position: Vector2) -> String:
 			drops["herbs"] = 1
 		"ruin_golem":
 			drops["wood"] = rng.randi_range(3, 5)
+			drops["stone"] = rng.randi_range(2, 4)
 			drops["ore"] = rng.randi_range(2, 3)
 			drops["crystals"] = rng.randi_range(1, 2)
 		"grove_stag":
@@ -612,9 +627,11 @@ func _drop_resources(creature_id: String, death_position: Vector2) -> String:
 		"ghost", "bat":
 			drops["crystals"] = rng.randi_range(1, 2)
 		"golem":
+			drops["stone"] = rng.randi_range(3, 6)
 			drops["ore"] = rng.randi_range(3, 6)
 			drops["crystals"] = rng.randi_range(2, 4)
 		"golem_magma":
+			drops["stone"] = rng.randi_range(5, 8)
 			drops["ore"] = rng.randi_range(5, 8)
 			drops["crystals"] = rng.randi_range(3, 5)
 	if rng.randf() < 0.12:
@@ -742,7 +759,7 @@ func _on_player_died() -> void:
 
 func _apply_player_stats() -> void:
 	player.attack_power = 16 + bonus_attack
-	player.armor = bonus_armor
+	player.armor = bonus_armor + _armor_defense_for_tier(armor_tier)
 	player.max_health = 150 + (level - 1) * 12
 	player.max_mana = 60 + (level - 1) * 5
 	player.health = mini(player.max_health, player.health if player.health > 0 else player.max_health)
@@ -973,11 +990,12 @@ func _show_panel(kind: String) -> void:
 			_add_skill_button(body, "dash", "الاندفاع", "سرعة مضاعفة لمدة قصيرة", 3, 1)
 			_add_ui_button(body, "تحسين المهارات", Callable(self, "_show_skills"), Vector2(0, 38))
 		"inventory":
+			body.add_child(_make_label("الدرع المجهز: " + _armor_name(armor_tier) + " | الدفاع الإضافي: %d" % (bonus_armor + _armor_defense_for_tier(armor_tier)), 14, Color(0.77, 0.92, 1.0)))
 			body.add_child(_make_label("جرعات الصحة: %d" % health_potions, 16, Color(1.0, 0.75, 0.68)))
 			_add_ui_button(body, "استخدم جرعة صحة", Callable(self, "_use_health_potion"), Vector2(0, 38))
 			body.add_child(_make_label("جرعات المانا: %d" % mana_potions, 16, Color(0.68, 0.82, 1.0)))
 			_add_ui_button(body, "استخدم جرعة مانا", Callable(self, "_use_mana_potion"), Vector2(0, 38))
-			body.add_child(_make_label("المواد: خشب %d | أعشاب %d | خام %d | بلورات %d" % [wood, herbs, ore, crystals], 13, Color(0.89, 0.84, 0.66)))
+			body.add_child(_make_label("المواد: خشب %d | حجر %d | حديد %d | أعشاب %d | بلورات %d" % [wood, stone, ore, herbs, crystals], 13, Color(0.89, 0.84, 0.66)))
 			_add_ui_button(body, "اصنع جرعة صحة — 3 أعشاب", Callable(self, "_craft_health_potion"), Vector2(0, 38))
 			_add_ui_button(body, "اصنع جرعة مانا — 2 بلورة", Callable(self, "_craft_mana_potion"), Vector2(0, 38))
 			_add_ui_button(body, "طوّر السيف — 4 خام + 2 خشب", Callable(self, "_craft_sword_upgrade"), Vector2(0, 38))
@@ -990,7 +1008,8 @@ func _show_panel(kind: String) -> void:
 		"character":
 			body.add_child(_make_label("البطل: فارس السيف — المستوى %d" % level, 17, Color(1.0, 0.86, 0.54)))
 			body.add_child(_make_label("قوة السيف: %d" % (16 + bonus_attack), 15, Color(0.92, 0.92, 0.84)))
-			body.add_child(_make_label("الدفاع: %d" % bonus_armor, 15, Color(0.92, 0.92, 0.84)))
+			body.add_child(_make_label("الدفاع: %d" % (bonus_armor + _armor_defense_for_tier(armor_tier)), 15, Color(0.92, 0.92, 0.84)))
+			body.add_child(_make_label("الدرع المرئي: " + _armor_name(armor_tier), 14, Color(0.77, 0.92, 1.0)))
 			body.add_child(_make_label("الحياة القصوى: %d" % (150 + (level - 1) * 12), 15, Color(1.0, 0.75, 0.68)))
 			body.add_child(_make_label("في القرية تاجر ومعلمة سحر ومعالجة ودليل وحارس ومغامران. اقترب منهم واضغط تحدث.", 14, Color(0.75, 0.9, 0.77)))
 			_add_ui_button(body, "افتح المهارات", Callable(self, "_show_skills"), Vector2(0, 42))
@@ -1199,9 +1218,12 @@ func _new_game() -> void:
 	health_potions = 2
 	mana_potions = 1
 	wood = 0
+	stone = 0
 	herbs = 0
 	ore = 0
 	crystals = 0
+	armor_tier = 0
+	village_buildings = {"lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0}
 	pending_respawns.clear()
 	game_session_id += 1
 	bonus_attack = 0
@@ -1338,8 +1360,11 @@ func _buy_item(item_id: String) -> void:
 		"health": health_potions += 1
 		"mana": mana_potions += 1
 		"sword": bonus_attack += 3
-		"armor": bonus_armor += 2
+		"armor":
+			bonus_armor += 2
+			armor_tier = maxi(armor_tier, 1)
 	_apply_player_stats()
+	_attach_equipment_visual()
 	_save_game()
 	_update_hud()
 	_show_panel("shop")
@@ -1469,9 +1494,12 @@ func _save_game(show_feedback: bool = true) -> void:
 		"health_potions": health_potions,
 		"mana_potions": mana_potions,
 		"wood": wood,
+		"stone": stone,
 		"herbs": herbs,
 		"ore": ore,
 		"crystals": crystals,
+		"armor_tier": armor_tier,
+		"village_buildings": village_buildings.duplicate(true),
 		"bonus_attack": bonus_attack,
 		"bonus_armor": bonus_armor,
 		"unlocked_skills": unlocked_skills,
@@ -1516,11 +1544,17 @@ func _load_game() -> void:
 	health_potions = maxi(0, int(data.get("health_potions", 2)))
 	mana_potions = maxi(0, int(data.get("mana_potions", 1)))
 	wood = maxi(0, int(data.get("wood", 0)))
+	stone = maxi(0, int(data.get("stone", 0)))
 	herbs = maxi(0, int(data.get("herbs", 0)))
 	ore = maxi(0, int(data.get("ore", 0)))
 	crystals = maxi(0, int(data.get("crystals", 0)))
 	bonus_attack = maxi(0, int(data.get("bonus_attack", 0)))
 	bonus_armor = maxi(0, int(data.get("bonus_armor", 0)))
+	armor_tier = clampi(int(data.get("armor_tier", 1 if bonus_armor > 0 else 0)), 0, 3)
+	var saved_buildings: Dictionary = data.get("village_buildings", {})
+	village_buildings.clear()
+	for building_id in BUILDING_IDS:
+		village_buildings[building_id] = clampi(int(saved_buildings.get(building_id, 0)), 0, 3)
 	unlocked_skills.clear()
 	for skill in data.get("unlocked_skills", ["fireball"]):
 		var skill_name := String(skill)
