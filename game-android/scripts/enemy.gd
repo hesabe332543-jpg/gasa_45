@@ -16,28 +16,102 @@ var gold_reward := 5
 var xp_reward := 12
 var attack_range := 42.0
 var attack_cooldown := 0.0
+var attack_interval := 1.1
 var attack_timer := 0.0
 var hurt_timer := 0.0
 var death_timer := 0.0
+var aggro_range := 220.0
+var leash_range := 420.0
+var patrol_radius := 62.0
+var patrol_timer := 0.0
+var home_position := Vector2.ZERO
+var patrol_target := Vector2.ZERO
 var is_boss := false
 var is_dead := false
 var current_state := "idle"
 var current_facing := "down"
 var _clip_anchor := Vector2(32, 58)
 var _clip_size := Vector2(64, 64)
+var rng := RandomNumberGenerator.new()
 
 func configure(id: String, pack: String, player_target: Node2D, level: int = 1, boss: bool = false) -> void:
 	creature_id = id
 	pack_id = pack
 	target = player_target
 	is_boss = boss
+	home_position = global_position
+	patrol_target = home_position
+	rng.randomize()
+
 	max_health = (220 if boss else 30) + level * (45 if boss else 8)
 	health = max_health
-	move_speed = (36.0 if boss else 52.0) + level * (1.8 if boss else 2.4)
-	contact_damage = (22 if boss else 7) + level * (3 if boss else 2)
 	gold_reward = 90 if boss else 5 + level * 2
 	xp_reward = 180 if boss else 12 + level * 4
-	attack_range = 58.0 if boss else 42.0
+	leash_range = 520.0 if boss else 390.0
+
+	match creature_id:
+		"moss_slime", "slime_green":
+			move_speed = 42.0 + level * 1.5
+			contact_damage = 6 + level * 2
+			attack_range = 38.0
+			aggro_range = 175.0
+			attack_interval = 1.45
+		"canopy_spider":
+			move_speed = 78.0 + level * 1.8
+			contact_damage = 8 + level * 2
+			attack_range = 43.0
+			aggro_range = 245.0
+			attack_interval = 0.92
+		"oak_treant":
+			move_speed = 34.0 + level
+			contact_damage = 14 + level * 3
+			attack_range = 54.0
+			aggro_range = 190.0
+			attack_interval = 1.75
+		"grove_stag":
+			move_speed = 88.0 + level * 1.5
+			contact_damage = 10 + level * 2
+			attack_range = 48.0
+			aggro_range = 250.0
+			attack_interval = 1.10
+		"goblin":
+			move_speed = 62.0 + level * 2.0
+			contact_damage = 9 + level * 2
+			attack_range = 44.0
+			aggro_range = 220.0
+			attack_interval = 1.15
+		"ghost":
+			move_speed = 82.0 + level * 1.5
+			contact_damage = 11 + level * 2
+			attack_range = 46.0
+			aggro_range = 275.0
+			attack_interval = 0.95
+		"skeleton":
+			move_speed = 54.0 + level * 1.7
+			contact_damage = 12 + level * 2
+			attack_range = 47.0
+			aggro_range = 230.0
+			attack_interval = 1.30
+		"golem":
+			move_speed = 36.0 + level
+			contact_damage = 20 + level * 3
+			attack_range = 64.0
+			aggro_range = 325.0
+			attack_interval = 1.85
+		_:
+			move_speed = 52.0 + level * 2.4
+			contact_damage = 7 + level * 2
+			attack_range = 42.0
+			aggro_range = 220.0
+			attack_interval = 1.15
+
+	if boss:
+		move_speed = minf(move_speed, 43.0)
+		contact_damage = 22 + level * 3
+		attack_range = 62.0
+		aggro_range = 340.0
+		attack_interval = 1.8
+
 	collision_layer = 4
 	collision_mask = 1
 	_build_creature_animations()
@@ -142,50 +216,93 @@ func _physics_process(delta: float) -> void:
 
 	var to_player: Vector2 = target.global_position - global_position
 	var distance := to_player.length()
-	if absf(to_player.x) > absf(to_player.y):
-		current_facing = "side"
-		sprite.flip_h = to_player.x < 0.0
-	else:
-		current_facing = "down" if to_player.y > 0.0 else "up"
-		sprite.flip_h = false
+	_face_direction(to_player)
+
+	var distance_from_home := global_position.distance_to(home_position)
+	if distance_from_home > leash_range:
+		current_state = "return"
 
 	if hurt_timer > 0.0:
 		velocity = Vector2.ZERO
 		_play_state("hurt")
-	elif attack_timer > 0.0:
+		return
+	if attack_timer > 0.0:
 		velocity = Vector2.ZERO
 		_play_state("attack")
-	elif distance > attack_range:
-		var direction := to_player.normalized()
-		velocity = direction * move_speed
-		move_and_slide()
-		_play_state("walk")
-	elif attack_cooldown <= 0.0:
-		velocity = Vector2.ZERO
-		attack_timer = 0.42 if is_boss else 0.32
-		attack_cooldown = 1.25 if is_boss else 1.05
-		_play_state("attack")
-		if target.has_method("receive_damage"):
-			target.receive_damage(contact_damage)
+		return
+
+	if current_state == "return":
+		if distance_from_home <= 22.0:
+			current_state = "idle"
+			velocity = Vector2.ZERO
+			_play_state("idle")
+		else:
+			var home_direction := (home_position - global_position).normalized()
+			velocity = home_direction * move_speed
+			move_and_slide()
+			_face_direction(home_direction)
+			_play_state("walk")
+		return
+
+	if distance <= aggro_range:
+		if distance > attack_range:
+			current_state = "chase"
+			velocity = to_player.normalized() * move_speed
+			move_and_slide()
+			_face_direction(to_player)
+			_play_state("walk")
+		elif attack_cooldown <= 0.0:
+			current_state = "attack"
+			velocity = Vector2.ZERO
+			attack_timer = 0.42 if is_boss else 0.32
+			attack_cooldown = attack_interval
+			_play_state("attack")
+			if target.has_method("receive_damage"):
+				target.receive_damage(contact_damage)
+		else:
+			velocity = Vector2.ZERO
+			current_state = "idle"
+			_play_state("idle")
 	else:
+		if current_state == "chase" or current_state == "attack":
+			current_state = "return" if distance_from_home > 105.0 else "patrol"
+		if current_state == "idle" or current_state == "patrol":
+			_patrol(delta)
+
+func _patrol(delta: float) -> void:
+	if patrol_timer <= 0.0 or global_position.distance_to(patrol_target) < 9.0:
+		var angle := rng.randf_range(0.0, TAU)
+		var radius := rng.randf_range(patrol_radius * 0.25, patrol_radius)
+		patrol_target = home_position + Vector2(cos(angle), sin(angle)) * radius
+		patrol_timer = rng.randf_range(1.6, 3.0)
+
+	patrol_timer -= delta
+	var offset := patrol_target - global_position
+	if offset.length() <= 9.0:
 		velocity = Vector2.ZERO
 		_play_state("idle")
+	else:
+		velocity = offset.normalized() * move_speed * 0.34
+		move_and_slide()
+		_face_direction(offset)
+		_play_state("walk")
 
-	queue_redraw()
+func _face_direction(direction: Vector2) -> void:
+	if absf(direction.x) > absf(direction.y):
+		current_facing = "side"
+		sprite.flip_h = direction.x < 0.0
+	else:
+		current_facing = "down" if direction.y > 0.0 else "up"
+		sprite.flip_h = false
 
 func _play_state(action: String) -> void:
 	if sprite.sprite_frames == null:
 		return
 	var animation_name := current_facing + "_" + action
 	if not sprite.sprite_frames.has_animation(animation_name):
-		if action == "walk":
-			animation_name = current_facing + "_idle"
-		elif action == "attack":
-			animation_name = current_facing + "_attack"
-		elif action == "hurt":
-			animation_name = current_facing + "_hurt"
-		else:
-			animation_name = current_facing + "_idle"
+		animation_name = "down_" + action
+	if not sprite.sprite_frames.has_animation(animation_name):
+		animation_name = current_facing + "_idle"
 	if not sprite.sprite_frames.has_animation(animation_name):
 		animation_name = "down_idle"
 	if sprite.sprite_frames.has_animation(animation_name):
@@ -198,6 +315,7 @@ func take_damage(amount: int) -> void:
 	health = maxi(0, health - amount)
 	if health <= 0:
 		is_dead = true
+		current_state = "dead"
 		death_timer = 0.9
 		velocity = Vector2.ZERO
 		_play_state("death")
