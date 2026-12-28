@@ -18,6 +18,7 @@ var enemies: Array[AdventureEnemy] = []
 var current_area := "forest"
 var portal_position := Vector2(1390, 820)
 var enemies_defeated := 0
+var bosses_defeated := 0
 var quest_goal := 12
 var dungeon_quest_goal := 16
 var has_save := false
@@ -85,7 +86,7 @@ func _process(delta: float) -> void:
 	elif current_area == "forest":
 		quest_label.text = "مهمة الغابة: اهزم الحراس %d / %d" % [mini(enemies_defeated, quest_goal), quest_goal]
 	elif current_area == "dungeon":
-		quest_label.text = "زنزانة الحجر: %d / %d حارسًا" % [mini(enemies_defeated, dungeon_quest_goal), dungeon_quest_goal]
+		quest_label.text = "زنزانة الحجر: %d/%d حارسًا | الزعماء %d/3" % [mini(enemies_defeated, dungeon_quest_goal), dungeon_quest_goal, mini(bosses_defeated, 3)]
 	_update_hud()
 
 func _build_area(area_name: String, reset_player: bool) -> void:
@@ -459,6 +460,8 @@ func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector
 	experience += xp_reward
 	if counts_for_quest:
 		enemies_defeated += 1
+		if boss:
+			bosses_defeated += 1
 	_spawn_pickup("gold", gold_reward, death_position + Vector2(0, -18))
 	var loot_message := _drop_resources(creature_id, death_position)
 	var respawn_data := {
@@ -476,7 +479,7 @@ func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector
 	_update_hud()
 	if loot_message != "":
 		_show_toast(loot_message)
-	if current_area == "dungeon" and enemies_defeated >= dungeon_quest_goal:
+	if current_area == "dungeon" and enemies_defeated >= dungeon_quest_goal and bosses_defeated >= 3:
 		_show_panel("victory")
 
 func _drop_resources(creature_id: String, death_position: Vector2) -> String:
@@ -826,7 +829,7 @@ func _show_panel(kind: String) -> void:
 			_add_ui_button(body, "افتح المهارات", Callable(self, "_show_skills"), Vector2(0, 42))
 		"quest":
 			body.add_child(_make_label("الغابة: اهزم %d وحوش وافتح بوابة الأطلال." % quest_goal, 16, Color(0.84, 0.95, 0.78)))
-			body.add_child(_make_label("الزنزانة: اهزم جميع الحراس الـ%d، ومن بينهم ثلاثة زعماء." % dungeon_quest_goal, 14, Color(0.77, 0.85, 0.92)))
+			body.add_child(_make_label("الزنزانة: اهزم جميع الحراس الـ%d، ويجب هزيمة الزعماء الثلاثة." % dungeon_quest_goal, 14, Color(0.77, 0.85, 0.92)))
 			body.add_child(_make_label("اجمع العملات والموارد من الأرض والصناديق، واصنع جرعات وطوّر سلاحك.", 14, Color(0.97, 0.84, 0.59)))
 			_add_ui_button(body, "المتابعة", Callable(self, "_close_panel"), Vector2(0, 44))
 		"defeat":
@@ -834,7 +837,7 @@ func _show_panel(kind: String) -> void:
 			_add_ui_button(body, "العودة للقرية", Callable(self, "_new_game"), Vector2(0, 44))
 			_add_ui_button(body, "القائمة الرئيسية", Callable(self, "_show_home"), Vector2(0, 44))
 		"victory":
-			body.add_child(_make_label("هزمت حارس الأطلال! حصلت على مكافأة الزعيم.", 16, Color(0.94, 0.85, 0.57)))
+			body.add_child(_make_label("هزمت زعماء الزنزانة الثلاثة! حصلت على غنائمهم.", 16, Color(0.94, 0.85, 0.57)))
 			_add_ui_button(body, "العودة إلى الغابة", Callable(self, "_return_to_forest"), Vector2(0, 44))
 			_add_ui_button(body, "احفظ الفوز", Callable(self, "_save_game"), Vector2(0, 44))
 
@@ -880,6 +883,7 @@ func _new_game() -> void:
 	bonus_armor = 0
 	unlocked_skills = ["fireball"]
 	enemies_defeated = 0
+	bosses_defeated = 0
 	has_save = false
 	saved_health = 150
 	saved_mana = 60
@@ -900,12 +904,14 @@ func _enter_portal() -> void:
 	if current_area != "forest" or enemies_defeated < quest_goal:
 		return
 	enemies_defeated = 0
+	bosses_defeated = 0
 	_build_area("dungeon", false)
 	_close_panel()
 	_save_game()
 
 func _return_to_forest() -> void:
 	enemies_defeated = 0
+	bosses_defeated = 0
 	_build_area("forest", false)
 	_close_panel()
 	_save_game()
@@ -1110,6 +1116,7 @@ func _save_game(show_feedback: bool = true) -> void:
 		"unlocked_skills": unlocked_skills,
 		"current_area": current_area,
 		"enemies_defeated": enemies_defeated,
+		"bosses_defeated": bosses_defeated,
 		"health": hp,
 		"mana": mana,
 		"player_x": player_position.x,
@@ -1153,6 +1160,7 @@ func _load_game() -> void:
 		unlocked_skills.append(String(skill))
 	current_area = String(data.get("current_area", "forest"))
 	enemies_defeated = int(data.get("enemies_defeated", 0))
+	bosses_defeated = int(data.get("bosses_defeated", 0))
 	sound_enabled = bool(data.get("sound_enabled", true))
 	has_save = true
 
