@@ -105,7 +105,7 @@ jobs:
                   if len(infos)>20000: raise SystemExit(f"Refusing unusually large archive: {archive_name}")
                   for info in infos:
                       if info.is_dir(): continue
-                      name=info.filename.replace("\\\\","/")
+                      name=info.filename.replace("\\","/")
                       rel=PurePosixPath(name)
                       if rel.is_absolute() or ".." in rel.parts: continue
                       low=name.lower()
@@ -137,9 +137,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin godot-native-adventure
-          git rebase origin/godot-native-adventure
-          printf "The CC0 world pack download and extraction completed.\\n" > WORLD_PACKS_READY.md
-          git add game-android/assets/world-packs uploads/free-cc0-world-packs WORLD_PACKS_READY.md
+          printf "The CC0 world pack download and extraction completed.\n" > ASSET_PACKS_IMPORTED.md
+          git add game-android/assets/world-packs uploads/free-cc0-world-packs ASSET_PACKS_IMPORTED.md
           git commit -m "Import free CC0 village and castle game asset packs"
           git push origin godot-native-adventure

@@ -5,7 +5,7 @@ on:
     branches:
       - godot-native-adventure
     paths:
-      - WORLD_PACKS_READY.md
+      - ASSET_PACKS_IMPORTED.md
 
 permissions:
   contents: write
@@ -97,7 +97,7 @@ jobs:
               if len(infos)>20000: raise SystemExit(f"Refusing unusually large archive: {archive_path.name}")
               for info in infos:
                 if info.is_dir(): continue
-                name=info.filename.replace("\\\\","/")
+                name=info.filename.replace("\\","/")
                 rel=Path(name)
                 if rel.is_absolute() or ".." in rel.parts: continue
                 low=name.lower()
@@ -169,8 +169,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin godot-native-adventure
-          git rebase origin/godot-native-adventure
           git add -A game-android/assets
           git commit -m "Add curated village and castle assets to Godot runtime"
           git push origin godot-native-adventure
