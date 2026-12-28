@@ -1,1 +1,1 @@
-Run the expanded Arabic adventure validation after the icon, loot, enemy density and combat rebalance update.
+Run headless validation for the final batched icon, enemy density, resource artwork, loot and combat balance changes.
