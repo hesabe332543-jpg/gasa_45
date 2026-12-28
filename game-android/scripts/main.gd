@@ -5,6 +5,10 @@ const ENEMY_SCENE = preload("res://scenes/enemy.tscn")
 const PICKUP_SCRIPT = preload("res://scripts/resource_pickup.gd")
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const TRAP_SCRIPT = preload("res://scripts/trap.gd")
+const VILLAGE_BUILDING_SCRIPT = preload("res://scripts/village_building.gd")
+const EQUIPMENT_VISUAL_SCRIPT = preload("res://scripts/equipment_visual.gd")
+const BUILDING_IDS := ["lumbermill", "quarry", "smithy", "guild"]
+const BUILDING_POSITIONS := {"lumbermill": Vector2(740, 310), "quarry": Vector2(940, 310), "smithy": Vector2(1140, 310), "guild": Vector2(1340, 310)}
 const MAP_WIDTH := 48
 const MAP_HEIGHT := 32
 const TILE_SIZE := 32
@@ -35,6 +39,9 @@ var wood := 0
 var herbs := 0
 var ore := 0
 var crystals := 0
+var stone := 0
+var armor_tier := 0
+var village_buildings: Dictionary = {"lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0}
 var pending_respawns: Array[Dictionary] = []
 var game_session_id := 1
 var bonus_attack := 0
@@ -179,6 +186,7 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 	else:
 		world_root.add_child(player)
 		player.position = Vector2(180, 790)
+	_attach_equipment_visual()
 
 	if area_name == "village":
 		_add_village_characters()
@@ -315,6 +323,10 @@ func _add_world_collisions(area_name: String) -> void:
 		_add_solid_rect(Vector2(270, 435), Vector2(145, 104))
 		_add_solid_rect(Vector2(490, 435), Vector2(170, 104))
 		_add_solid_rect(Vector2(1110, 435), Vector2(145, 104))
+		for building_id in BUILDING_IDS:
+			if _building_level(building_id) > 0:
+				var building_position: Vector2 = BUILDING_POSITIONS[building_id]
+				_add_solid_rect(building_position + Vector2(0, -10), Vector2(96, 58))
 		return
 	_add_solid_rect(Vector2(21 * TILE_SIZE, 13 * TILE_SIZE), Vector2(32, 7 * TILE_SIZE))
 	_add_solid_rect(Vector2(25 * TILE_SIZE, 22 * TILE_SIZE), Vector2(8 * TILE_SIZE, 32))
@@ -345,6 +357,9 @@ func _add_village_characters() -> void:
 	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(610, 810), "حارس القرية", Vector2(32, 32), 1.5, "guard")
 	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(850, 810), "جامع الأعشاب", Vector2(32, 32), 1.5, "herbalist")
 	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(1110, 810), "المغامر العائد", Vector2(32, 32), 1.5, "adventurer")
+	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(1340, 810), "بنّاء القرية", Vector2(32, 32), 1.5, "builder")
+	if _building_level("smithy") > 0:
+		_ensure_blacksmith_npc()
 	_add_portal_marker(Vector2(780, 955), "ميدان القرية")
 
 func _add_village_architecture() -> void:
@@ -361,6 +376,7 @@ func _add_village_architecture() -> void:
 		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(205, 360), 1.0, 3)
 		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(548, 360), 1.0, 3)
 		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(1110, 350), 1.0, 3)
+	_refresh_village_buildings()
 
 func _add_atlas_prop(texture: Texture2D, region: Rect2, world_position: Vector2, scale_value: float, draw_layer: int) -> void:
 	var atlas := AtlasTexture.new()
@@ -925,6 +941,7 @@ func _show_panel(kind: String) -> void:
 		"character": title_text = "شخصيات القرية"
 		"quest": title_text = "دفتر المهام"
 		"npc": title_text = _npc_title(active_npc_id)
+		"buildings": title_text = "مخططات بناء القرية"
 		"defeat": title_text = "سقط البطل"
 		"victory": title_text = "انتصرت على زعماء الزنزانة!"
 	body.add_child(_make_label(title_text, 25, Color(1.0, 0.84, 0.52)))
@@ -985,6 +1002,8 @@ func _show_panel(kind: String) -> void:
 			_add_ui_button(body, "المتابعة", Callable(self, "_close_panel"), Vector2(0, 44))
 		"npc":
 			_add_npc_dialogue_actions(body)
+		"buildings":
+			_add_building_menu(body)
 		"defeat":
 			body.add_child(_make_label("سقطت في المعركة، لكن أغراضك ومستواك محفوظة. ستعود للقرية بصحة 65%.", 16, Color(0.92, 0.84, 0.75)))
 			_add_ui_button(body, "العودة للقرية واستعادة الصحة", Callable(self, "_revive_at_village"), Vector2(0, 44))
@@ -1012,6 +1031,8 @@ func _npc_title(npc_id: String) -> String:
 		"guard": return "حارس القرية"
 		"herbalist": return "جامع الأعشاب"
 		"adventurer": return "المغامر العائد"
+		"builder": return "بنّاء القرية"
+		"blacksmith": return "حداد القرية"
 	return "أحد سكان القرية"
 
 func _npc_dialogue(npc_id: String) -> String:
@@ -1023,6 +1044,8 @@ func _npc_dialogue(npc_id: String) -> String:
 		"guard": return "وحوش الغابة تقترب من الطريق. ساعدني في إبعاد خمسة منها."
 		"herbalist": return "أحتاج أربعة أعشاب طبية من أطراف الغابة لأجهز علاجاً للسكان."
 		"adventurer": return "عدت من الزنزانة. أحضر لي خمسة خامات من مناجم الغابة وسأكافئك."
+		"builder": return "نقدر أن نبني القرية ونطوّرها. اجمع الخشب والحجر وخام الحديد، واختر المخطط الذي تريد بناءه."
+		"blacksmith": return "أصنع دروعاً جلدية وحديدية وبلورية. كلما طورت الحدادة فتحت دروعاً أقوى."
 	return "مرحباً بك في قرية الوادي."
 
 func _npc_action_button(parent: VBoxContainer, title: String, callback: Callable) -> void:
@@ -1045,6 +1068,10 @@ func _add_npc_dialogue_actions(parent: VBoxContainer) -> void:
 			_add_side_quest_action(parent, "herbs", "اجمع أربعة أعشاب طبية", 4)
 		"adventurer":
 			_add_side_quest_action(parent, "ore", "اجمع خمسة خامات", 5)
+		"builder":
+			_npc_action_button(parent, "افتح مخططات البناء والتطوير", Callable(self, "_open_buildings_panel"))
+		"blacksmith":
+			_add_armor_actions(parent)
 	_npc_action_button(parent, "دفتر المهام", Callable(self, "_show_quest"))
 
 func _use_village_healer() -> void:
@@ -1135,6 +1162,7 @@ func _panel_subtitle(kind: String) -> String:
 		"settings": return "احفظ تقدمك وأوقف الأصوات أو أعد إلى القائمة."
 		"character": return "السحرة الأربعة والمقاتل والمواطن من صورك موجودون في القرية."
 		"quest": return "تابع مهام الغابة والزنزانة والمهام الجانبية التي يعطيك إياها السكان."
+		"buildings": return "كل مخطط يستهلك الخشب والحجر وخام الحديد والذهب. الترقية تغيّر المبنى وتزيد فائدته."
 		"npc": return _npc_dialogue(active_npc_id)
 		"defeat": return "انتهت هذه المحاولة."
 		"victory": return "هزمت زعماء زنزانة الحجر وحصلت على غنائمهم."
