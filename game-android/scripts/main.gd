@@ -59,6 +59,9 @@ var level_label: Label
 var quest_label: Label
 var portal_button: Button
 var stick_control: PanelContainer
+var fireball_button: Button
+var heal_button: Button
+var dash_button: Button
 var modal_root: Control
 
 func _ready() -> void:
@@ -687,9 +690,9 @@ func _build_user_interface() -> void:
 	actions.offset_bottom = -12
 	actions.add_theme_constant_override("separation", 8)
 	hud_root.add_child(actions)
-	_add_ui_button(actions, "اندفاع", Callable(self, "_cast_dash"), Vector2(76, 68))
-	_add_ui_button(actions, "شفاء", Callable(self, "_cast_heal"), Vector2(76, 68))
-	_add_ui_button(actions, "نار", Callable(self, "_cast_fireball"), Vector2(76, 68))
+	dash_button = _add_ui_button(actions, "اندفاع", Callable(self, "_cast_dash"), Vector2(76, 68))
+	heal_button = _add_ui_button(actions, "شفاء", Callable(self, "_cast_heal"), Vector2(76, 68))
+	fireball_button = _add_ui_button(actions, "نار", Callable(self, "_cast_fireball"), Vector2(76, 68))
 	_add_ui_button(actions, "⚔ هجوم", Callable(self, "_attack_button"), Vector2(94, 68))
 
 	portal_button = _add_ui_button(hud_root, "ادخل بوابة الزنزانة", Callable(self, "_enter_portal"), Vector2(220, 54))
@@ -1123,6 +1126,15 @@ func _update_hud() -> void:
 	mana_label.text = "✦ %d/%d" % [player.mana, player.max_mana]
 	gold_label.text = "◈ %d" % gold
 	level_label.text = "المستوى %d  •  XP %d" % [level, experience]
+	if fireball_button != null:
+		fireball_button.disabled = not unlocked_skills.has("fireball")
+		fireball_button.text = "نار" if fireball_cooldown <= 0.0 else "نار %.1f" % fireball_cooldown
+	if heal_button != null:
+		heal_button.disabled = not unlocked_skills.has("heal")
+		heal_button.text = "شفاء" if heal_cooldown <= 0.0 else "شفاء %.1f" % heal_cooldown
+	if dash_button != null:
+		dash_button.disabled = not unlocked_skills.has("dash")
+		dash_button.text = "اندفاع" if dash_cooldown <= 0.0 else "اندفاع %.1f" % dash_cooldown
 
 func _save_game(show_feedback: bool = true) -> void:
 	var player_position := Vector2(250, 790)
@@ -1199,10 +1211,21 @@ func _load_game() -> void:
 		current_area = "forest"
 	enemies_defeated = clampi(int(data.get("enemies_defeated", 0)), 0, dungeon_quest_goal)
 	bosses_defeated = clampi(int(data.get("bosses_defeated", 0)), 0, 3)
-	saved_health = clampi(int(data.get("health", 150)), 1, 150 + (level - 1) * 12)
-	saved_mana = clampi(int(data.get("mana", 60)), 0, 60 + (level - 1) * 5)
+	var max_saved_health := 150 + (level - 1) * 12
+	var max_saved_mana := 60 + (level - 1) * 5
+	var loaded_health := int(data.get("health", max_saved_health))
+	saved_health = clampi(loaded_health, 1, max_saved_health)
+	saved_mana = clampi(int(data.get("mana", max_saved_mana)), 0, max_saved_mana)
 	saved_player_x = clampf(float(data.get("player_x", 250.0)), 96.0, MAP_WIDTH * TILE_SIZE - 96.0)
 	saved_player_y = clampf(float(data.get("player_y", 790.0)), 96.0, MAP_HEIGHT * TILE_SIZE - 96.0)
+	if loaded_health <= 0:
+		current_area = "forest"
+		enemies_defeated = 0
+		bosses_defeated = 0
+		saved_health = maxi(1, int(round(float(max_saved_health) * 0.65)))
+		saved_mana = int(round(float(max_saved_mana) * 0.50))
+		saved_player_x = 250.0
+		saved_player_y = 790.0
 	sound_enabled = bool(data.get("sound_enabled", true))
 	has_save = true
 
