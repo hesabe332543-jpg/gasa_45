@@ -7,8 +7,8 @@ const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const TRAP_SCRIPT = preload("res://scripts/trap.gd")
 const VILLAGE_BUILDING_SCRIPT = preload("res://scripts/village_building.gd")
 const EQUIPMENT_VISUAL_SCRIPT = preload("res://scripts/equipment_visual.gd")
-const BUILDING_IDS := ["lumbermill", "quarry", "smithy", "guild"]
-const BUILDING_POSITIONS := {"lumbermill": Vector2(740, 310), "quarry": Vector2(940, 310), "smithy": Vector2(1140, 310), "guild": Vector2(1340, 310)}
+const BUILDING_IDS := ["house", "lumbermill", "quarry", "smithy", "guild"]
+const BUILDING_POSITIONS := {"house": Vector2(520, 310), "lumbermill": Vector2(740, 310), "quarry": Vector2(940, 310), "smithy": Vector2(1140, 310), "guild": Vector2(1340, 310)}
 const MAP_WIDTH := 48
 const MAP_HEIGHT := 32
 const TILE_SIZE := 32
@@ -41,7 +41,7 @@ var ore := 0
 var crystals := 0
 var stone := 0
 var armor_tier := 0
-var village_buildings: Dictionary = {"lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0}
+var village_buildings: Dictionary = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0}
 var pending_respawns: Array[Dictionary] = []
 var game_session_id := 1
 var bonus_attack := 0
@@ -358,6 +358,7 @@ func _add_village_characters() -> void:
 	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(850, 810), "جامع الأعشاب", Vector2(32, 32), 1.5, "herbalist")
 	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(1110, 810), "المغامر العائد", Vector2(32, 32), 1.5, "adventurer")
 	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(1340, 810), "بنّاء القرية", Vector2(32, 32), 1.5, "builder")
+	_add_house_residents()
 	if _building_level("smithy") > 0:
 		_ensure_blacksmith_npc()
 	_add_portal_marker(Vector2(780, 955), "ميدان القرية")
@@ -1041,11 +1042,27 @@ func _interact_nearby_npc() -> void:
 	active_npc_id = nearby_npc_id
 	_show_panel("npc")
 
+func _add_house_resident(resident_level: int) -> void:
+	var positions := {
+		1: Vector2(445, 905),
+		2: Vector2(900, 905),
+		3: Vector2(1240, 905)
+	}
+	var names := {1: "ساكن جديد", 2: "حرفي جديد", 3: "مستكشف القرية"}
+	if resident_level < 1 or resident_level > 3:
+		return
+	_add_npc("Citizen1_Walk_without_shadow.png", positions[resident_level], names[resident_level], Vector2(32, 32), 1.5)
+
+func _add_house_residents() -> void:
+	for resident_level in range(1, _building_level("house") + 1):
+		_add_house_resident(resident_level)
+
 func _building_level(building_id: String) -> int:
 	return int(village_buildings.get(building_id, 0))
 
 func _building_name(building_id: String) -> String:
 	match building_id:
+		"house": return "بيت جديد"
 		"lumbermill": return "منشرة الأخشاب"
 		"quarry": return "مقلع الحجارة"
 		"smithy": return "الحدادة"
@@ -1095,6 +1112,11 @@ func _open_buildings_panel() -> void:
 
 func _building_cost(building_id: String, next_level: int) -> Dictionary:
 	match building_id:
+		"house":
+			match next_level:
+				1: return {"wood": 10, "stone": 4, "gold": 35}
+				2: return {"wood": 18, "stone": 10, "ore": 2, "gold": 80}
+				3: return {"wood": 28, "stone": 18, "ore": 6, "gold": 150}
 		"lumbermill":
 			match next_level:
 				1: return {"wood": 12, "stone": 6, "ore": 2, "gold": 45}
@@ -1197,6 +1219,8 @@ func _build_or_upgrade_building(building_id: String) -> void:
 		return
 	_pay_cost(cost)
 	village_buildings[building_id] = next_level
+	if building_id == "house":
+		_add_house_resident(next_level)
 	if previous_level == 0 and current_area == "village":
 		var plot_position: Vector2 = BUILDING_POSITIONS[building_id]
 		_add_solid_rect(plot_position + Vector2(0, -10), Vector2(96, 58))
@@ -1447,7 +1471,7 @@ func _new_game() -> void:
 	ore = 0
 	crystals = 0
 	armor_tier = 0
-	village_buildings = {"lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0}
+	village_buildings = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0}
 	pending_respawns.clear()
 	game_session_id += 1
 	bonus_attack = 0
