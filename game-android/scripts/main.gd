@@ -69,6 +69,11 @@ func _ready() -> void:
 	_update_hud()
 	_show_panel("home")
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if is_game_started:
+			_save_game(false)
+
 func _process(delta: float) -> void:
 	fireball_cooldown = maxf(0.0, fireball_cooldown - delta)
 	heal_cooldown = maxf(0.0, heal_cooldown - delta)
@@ -464,6 +469,11 @@ func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector
 			bosses_defeated += 1
 	_spawn_pickup("gold", gold_reward, death_position + Vector2(0, -18))
 	var loot_message := _drop_resources(creature_id, death_position)
+	if boss:
+		_spawn_pickup("health_potion", 1, death_position + Vector2(-24, -30))
+		_spawn_pickup("crystals", 2, death_position + Vector2(24, -30))
+		if rng.randf() < 0.60:
+			_spawn_pickup("mana_potion", 1, death_position + Vector2(0, -42))
 	var respawn_data := {
 		"session": game_session_id,
 		"area": area_name,
@@ -838,8 +848,8 @@ func _show_panel(kind: String) -> void:
 			body.add_child(_make_label("اجمع العملات والموارد من الأرض والصناديق، واصنع جرعات وطوّر سلاحك.", 14, Color(0.97, 0.84, 0.59)))
 			_add_ui_button(body, "المتابعة", Callable(self, "_close_panel"), Vector2(0, 44))
 		"defeat":
-			body.add_child(_make_label("يمكنك الرجوع إلى القرية والمحاولة مرة أخرى. تقدمك محفوظ عند آخر حفظ.", 16, Color(0.92, 0.84, 0.75)))
-			_add_ui_button(body, "العودة للقرية", Callable(self, "_new_game"), Vector2(0, 44))
+			body.add_child(_make_label("سقطت في المعركة، لكن أغراضك ومستواك محفوظة. ستعود للقرية بصحة 65%.", 16, Color(0.92, 0.84, 0.75)))
+			_add_ui_button(body, "العودة للقرية واستعادة الصحة", Callable(self, "_revive_at_village"), Vector2(0, 44))
 			_add_ui_button(body, "القائمة الرئيسية", Callable(self, "_show_home"), Vector2(0, 44))
 		"victory":
 			body.add_child(_make_label("هزمت زعماء الزنزانة الثلاثة! حصلت على غنائمهم.", 16, Color(0.94, 0.85, 0.57)))
@@ -870,6 +880,20 @@ func _add_skill_button(parent: VBoxContainer, skill_id: String, title: String, d
 	button.disabled = learned or not can_learn
 	var detail := _make_label(description, 12, Color(0.75, 0.83, 0.78))
 	parent.add_child(detail)
+
+func _revive_at_village() -> void:
+	current_area = "forest"
+	enemies_defeated = 0
+	bosses_defeated = 0
+	saved_health = maxi(1, int(round(float(150 + (level - 1) * 12) * 0.65)))
+	saved_mana = maxi(0, int(round(float(60 + (level - 1) * 5) * 0.50)))
+	saved_player_x = 250.0
+	saved_player_y = 790.0
+	has_save = true
+	_build_area("forest", true)
+	_close_panel()
+	is_game_started = true
+	_save_game()
 
 func _new_game() -> void:
 	gold = 120
@@ -949,6 +973,9 @@ func _cast_fireball() -> void:
 
 func _cast_heal() -> void:
 	if player == null or not unlocked_skills.has("heal") or heal_cooldown > 0.0:
+		return
+	if player.health >= player.max_health:
+		_show_toast("صحتك ممتلئة — احتفظ بالمانا")
 		return
 	if not player.spend_mana(22):
 		_show_toast("لا توجد مانا كافية")
@@ -1148,24 +1175,34 @@ func _load_game() -> void:
 	if typeof(data) != TYPE_DICTIONARY:
 		has_save = false
 		return
-	gold = int(data.get("gold", 120))
-	level = int(data.get("level", 1))
-	experience = int(data.get("experience", 0))
-	skill_points = int(data.get("skill_points", 2))
-	health_potions = int(data.get("health_potions", 2))
-	mana_potions = int(data.get("mana_potions", 1))
-	wood = int(data.get("wood", 0))
-	herbs = int(data.get("herbs", 0))
-	ore = int(data.get("ore", 0))
-	crystals = int(data.get("crystals", 0))
-	bonus_attack = int(data.get("bonus_attack", 0))
-	bonus_armor = int(data.get("bonus_armor", 0))
-	unlocked_skills = []
+	gold = maxi(0, int(data.get("gold", 120)))
+	level = clampi(int(data.get("level", 1)), 1, 99)
+	experience = maxi(0, int(data.get("experience", 0)))
+	skill_points = maxi(0, int(data.get("skill_points", 2)))
+	health_potions = maxi(0, int(data.get("health_potions", 2)))
+	mana_potions = maxi(0, int(data.get("mana_potions", 1)))
+	wood = maxi(0, int(data.get("wood", 0)))
+	herbs = maxi(0, int(data.get("herbs", 0)))
+	ore = maxi(0, int(data.get("ore", 0)))
+	crystals = maxi(0, int(data.get("crystals", 0)))
+	bonus_attack = maxi(0, int(data.get("bonus_attack", 0)))
+	bonus_armor = maxi(0, int(data.get("bonus_armor", 0)))
+	unlocked_skills.clear()
 	for skill in data.get("unlocked_skills", ["fireball"]):
-		unlocked_skills.append(String(skill))
+		var skill_name := String(skill)
+		if skill_name in ["fireball", "heal", "dash"] and not unlocked_skills.has(skill_name):
+			unlocked_skills.append(skill_name)
+	if not unlocked_skills.has("fireball"):
+		unlocked_skills.append("fireball")
 	current_area = String(data.get("current_area", "forest"))
-	enemies_defeated = int(data.get("enemies_defeated", 0))
-	bosses_defeated = int(data.get("bosses_defeated", 0))
+	if current_area not in ["forest", "dungeon"]:
+		current_area = "forest"
+	enemies_defeated = clampi(int(data.get("enemies_defeated", 0)), 0, dungeon_quest_goal)
+	bosses_defeated = clampi(int(data.get("bosses_defeated", 0)), 0, 3)
+	saved_health = clampi(int(data.get("health", 150)), 1, 150 + (level - 1) * 12)
+	saved_mana = clampi(int(data.get("mana", 60)), 0, 60 + (level - 1) * 5)
+	saved_player_x = clampf(float(data.get("player_x", 250.0)), 96.0, MAP_WIDTH * TILE_SIZE - 96.0)
+	saved_player_y = clampf(float(data.get("player_y", 790.0)), 96.0, MAP_HEIGHT * TILE_SIZE - 96.0)
 	sound_enabled = bool(data.get("sound_enabled", true))
 	has_save = true
 
