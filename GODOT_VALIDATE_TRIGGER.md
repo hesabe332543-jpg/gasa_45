@@ -9,3 +9,5 @@ Check:
 - wall graphics and gate collision align,
 - existing quests, combat, armor, pickups, save/load and touch UI still parse and the main scene runs.
 Do not export an APK. Do not treat headless validation as a physical Android playtest.
+
+Validation attempt after the building-cost indentation correction: 0676b8dfea52a6fa3fbd66acb838567cb9195a7f
