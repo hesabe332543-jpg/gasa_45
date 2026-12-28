@@ -43,6 +43,8 @@ var current_facing := "down"
 var active_attack_action := "attack"
 var attack_animation_duration := 0.82
 var quick_attack_duration := 0.48
+var attack_hit_delay := 0.36
+var quick_attack_hit_delay := 0.22
 var hurt_animation_duration := 0.30
 var death_animation_duration := 0.90
 var _clip_anchor := Vector2(32, 58)
@@ -265,6 +267,14 @@ func _build_creature_animations() -> void:
 
 		if facing == "down":
 			_animation_durations[action] = float(_animation_durations.get(action, 0.0)) + clip_duration
+			if action in ["attack", "attack_quick"]:
+				var hit_frame := int(meta.get("hitFrame", -1))
+				if hit_frame >= 0:
+					var hit_delay := 0.0
+					for frame_index in range(mini(hit_frame, durations.size())):
+						hit_delay += float(durations[frame_index]) / 1000.0
+					var hit_key := "hit_delay_quick" if action == "attack_quick" else "hit_delay"
+					_animation_durations[hit_key] = hit_delay
 
 		if not clip_found and rects.size() > 0:
 			_clip_size = Vector2(float(meta.get("w", 64)), float(meta.get("h", 64)))
@@ -279,6 +289,8 @@ func _build_creature_animations() -> void:
 
 	attack_animation_duration = maxf(0.42, float(_animation_durations.get("attack", 0.82)))
 	quick_attack_duration = maxf(0.30, float(_animation_durations.get("attack_quick", 0.48)))
+	attack_hit_delay = maxf(0.14, float(_animation_durations.get("hit_delay", attack_animation_duration * 0.42)))
+	quick_attack_hit_delay = maxf(0.12, float(_animation_durations.get("hit_delay_quick", quick_attack_duration * 0.42)))
 	hurt_animation_duration = maxf(0.18, float(_animation_durations.get("hurt", 0.30)))
 	death_animation_duration = maxf(0.60, float(_animation_durations.get("death", 0.90)))
 
@@ -388,7 +400,8 @@ func _begin_attack() -> void:
 
 	var duration := quick_attack_duration if active_attack_action == "attack_quick" else attack_animation_duration
 	attack_timer = duration
-	attack_windup_timer = clampf(duration * (0.52 if is_boss or creature_id in ["golem", "ruin_golem", "golem_magma", "oak_treant"] else 0.40), 0.18, 0.72)
+	var frame_hit_delay := quick_attack_hit_delay if active_attack_action == "attack_quick" else attack_hit_delay
+	attack_windup_timer = clampf(frame_hit_delay, 0.14, maxf(0.20, duration - 0.08))
 	if is_boss:
 		boss_attack_count += 1
 		if boss_attack_count % 3 == 0:
