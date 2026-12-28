@@ -376,7 +376,7 @@ func _drop_resources(creature_id: String) -> String:
 	var parts := PackedStringArray()
 	match creature_id:
 		"moss_slime":
-		herbs += rng.randi_range(1, 2)
+			herbs += rng.randi_range(1, 2)
 			parts.append("أعشاب")
 		"canopy_spider":
 			herbs += 1
