@@ -2,6 +2,7 @@ extends Node2D
 
 const PLAYER_SCENE = preload("res://scenes/player.tscn")
 const ENEMY_SCENE = preload("res://scenes/enemy.tscn")
+const PICKUP_SCRIPT = preload("res://scripts/resource_pickup.gd")
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const MAP_WIDTH := 48
 const MAP_HEIGHT := 32
@@ -17,7 +18,8 @@ var enemies: Array[AdventureEnemy] = []
 var current_area := "forest"
 var portal_position := Vector2(1390, 820)
 var enemies_defeated := 0
-var quest_goal := 5
+var quest_goal := 10
+var dungeon_quest_goal := 10
 var has_save := false
 var is_game_started := false
 
@@ -78,7 +80,7 @@ func _process(delta: float) -> void:
 	elif current_area == "forest":
 		quest_label.text = "مهمة الغابة: اهزم الحراس %d / %d" % [mini(enemies_defeated, quest_goal), quest_goal]
 	elif current_area == "dungeon":
-		quest_label.text = "زنزانة الحجر: اهزم الحراس وافتح طريق الزعيم"
+		quest_label.text = "زنزانة الحجر: %d / %d حارسًا" % [mini(enemies_defeated, dungeon_quest_goal), dungeon_quest_goal]
 	_update_hud()
 
 func _build_area(area_name: String, reset_player: bool) -> void:
@@ -138,6 +140,11 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		_spawn_enemy("oak_treant", "voxel-forest-ruins", Vector2(1080, 630), 1)
 		_spawn_enemy("grove_stag", "voxel-forest-ruins", Vector2(1220, 410), 1)
 		_spawn_enemy("canopy_spider", "voxel-forest-ruins", Vector2(940, 830), 1)
+		_spawn_enemy("moss_slime", "voxel-forest-ruins", Vector2(760, 900), 1)
+		_spawn_enemy("canopy_spider", "voxel-forest-ruins", Vector2(700, 260), 2)
+		_spawn_enemy("grove_watcher", "voxel-forest-ruins", Vector2(1160, 260), 2)
+		_spawn_enemy("grove_stag", "voxel-forest-ruins", Vector2(1350, 560), 2)
+		_spawn_enemy("ruin_golem", "voxel-forest-ruins", Vector2(1420, 320), 3, true)
 		portal_position = Vector2(1390, 820)
 		_add_portal_marker(portal_position, "بوابة الزنزانة")
 	else:
@@ -147,7 +154,13 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		_spawn_enemy("ghost", "voxel-dungeon", Vector2(940, 700), 2)
 		_spawn_enemy("skeleton", "voxel-dungeon", Vector2(1120, 470), 2)
 		_spawn_enemy("golem", "voxel-dungeon", Vector2(1370, 670), 3, true)
+		_spawn_enemy("bat", "voxel-dungeon", Vector2(660, 850), 2)
+		_spawn_enemy("orc", "voxel-dungeon", Vector2(800, 300), 3)
+		_spawn_enemy("knight", "voxel-dungeon", Vector2(1250, 820), 3)
+		_spawn_enemy("orc_chieftain", "voxel-dungeon", Vector2(1260, 270), 4, true)
+		_spawn_enemy("golem_magma", "voxel-dungeon", Vector2(1440, 760), 4, true)
 		_add_portal_marker(Vector2(150, 790), "العودة")
+	_spawn_world_resources(area_name)
 	world_root.process_mode = Node.PROCESS_MODE_INHERIT
 	_process_pending_respawns()
 	_update_hud()
@@ -341,19 +354,65 @@ func _add_portal_marker(world_position: Vector2, title: String) -> void:
 	label.add_theme_color_override("font_color", Color(0.63, 1.0, 0.87))
 	marker.add_child(label)
 
-func _spawn_enemy(creature_id: String, pack_id: String, world_position: Vector2, enemy_level: int, boss: bool = false) -> void:
+func _spawn_enemy(creature_id: String, pack_id: String, world_position: Vector2, enemy_level: int, boss: bool = false, counts_for_quest: bool = true) -> void:
 	var enemy := ENEMY_SCENE.instantiate() as AdventureEnemy
 	world_root.add_child(enemy)
 	enemy.position = world_position
 	enemy.configure(creature_id, pack_id, player, enemy_level, boss)
-	enemy.defeated.connect(_on_enemy_defeated.bind(creature_id, pack_id, world_position, enemy_level, boss, current_area))
+	enemy.defeated.connect(_on_enemy_defeated.bind(creature_id, pack_id, world_position, enemy_level, boss, current_area, counts_for_quest))
 	enemies.append(enemy)
 
-func _on_enemy_defeated(gold_reward: int, xp_reward: int, creature_id: String, pack_id: String, spawn_position: Vector2, enemy_level: int, boss: bool, area_name: String) -> void:
-	gold += gold_reward
+func _spawn_pickup(resource_id: String, amount: int, world_position: Vector2, respawn_delay: float = 0.0) -> AdventurePickup:
+	var pickup: AdventurePickup = PICKUP_SCRIPT.new()
+	pickup.configure(resource_id, amount, respawn_delay)
+	pickup.position = world_position
+	pickup.collected.connect(_on_pickup_collected)
+	world_root.add_child(pickup)
+	return pickup
+
+func _spawn_world_resources(area_name: String) -> void:
+	if area_name == "forest":
+		_spawn_pickup("wood", 2, Vector2(720, 350), 85.0)
+		_spawn_pickup("wood", 3, Vector2(1010, 850), 95.0)
+		_spawn_pickup("herbs", 2, Vector2(520, 875), 65.0)
+		_spawn_pickup("herbs", 2, Vector2(1185, 500), 65.0)
+		_spawn_pickup("herbs", 1, Vector2(360, 880), 65.0)
+		_spawn_pickup("ore", 2, Vector2(1295, 690), 110.0)
+		_spawn_pickup("crystals", 1, Vector2(760, 260), 120.0)
+		_spawn_pickup("chest", 65, Vector2(1430, 930))
+	else:
+		_spawn_pickup("ore", 3, Vector2(480, 850), 110.0)
+		_spawn_pickup("ore", 2, Vector2(850, 850), 110.0)
+		_spawn_pickup("crystals", 2, Vector2(1080, 300), 125.0)
+		_spawn_pickup("crystals", 1, Vector2(1320, 900), 125.0)
+		_spawn_pickup("herbs", 2, Vector2(420, 430), 75.0)
+		_spawn_pickup("chest", 95, Vector2(1450, 420))
+
+func _on_pickup_collected(resource_id: String, amount: int, pickup_position: Vector2) -> void:
+	match resource_id:
+		"gold":
+			gold += amount
+		"wood":
+			wood += amount
+		"herbs":
+			herbs += amount
+		"ore":
+			ore += amount
+		"crystals":
+			crystals += amount
+		"chest":
+			gold += amount
+			crystals += rng.randi_range(1, 3)
+	_show_toast("جمعت %d %s" % [amount, resource_id] if resource_id != "chest" else "فتحت صندوق كنز! حصلت على ذهب وبلورات")
+	_save_game()
+	_update_hud()
+
+func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector2, creature_id: String, pack_id: String, spawn_position: Vector2, enemy_level: int, boss: bool, area_name: String, counts_for_quest: bool) -> void:
 	experience += xp_reward
-	enemies_defeated += 1
-	var loot_message := _drop_resources(creature_id)
+	if counts_for_quest:
+		enemies_defeated += 1
+	_spawn_pickup("gold", gold_reward, death_position + Vector2(0, -18))
+	var loot_message := _drop_resources(creature_id, death_position)
 	var respawn_data := {
 		"session": game_session_id,
 		"area": area_name,
@@ -369,62 +428,39 @@ func _on_enemy_defeated(gold_reward: int, xp_reward: int, creature_id: String, p
 	_update_hud()
 	if loot_message != "":
 		_show_toast(loot_message)
-	if current_area == "dungeon" and enemies_defeated >= 5:
+	if current_area == "dungeon" and enemies_defeated >= dungeon_quest_goal:
 		_show_panel("victory")
 
-func _drop_resources(creature_id: String) -> String:
-	var parts := PackedStringArray()
+func _drop_resources(creature_id: String, death_position: Vector2) -> String:
+	var drops: Dictionary = {}
 	match creature_id:
 		"moss_slime":
-			herbs += rng.randi_range(1, 2)
-			parts.append("أعشاب")
+			drops["herbs"] = rng.randi_range(1, 2)
 		"canopy_spider":
-			herbs += 1
-			parts.append("أعشاب")
-			if rng.randf() < 0.25:
-				crystals += 1
-				parts.append("بلورة")
-		"oak_treant":
-			var wood_drop := rng.randi_range(2, 4)
-			wood += wood_drop
-			herbs += 1
-			parts.append("%d خشب" % wood_drop)
-			parts.append("أعشاب")
+			drops["herbs"] = 1
+			if rng.randf() < 0.30:
+				drops["crystals"] = 1
+		"oak_treant", "ruin_golem", "grove_watcher":
+			drops["wood"] = rng.randi_range(2, 4)
+			drops["herbs"] = 1
 		"grove_stag":
-			var stag_wood := rng.randi_range(1, 2)
-			wood += stag_wood
-			herbs += rng.randi_range(1, 2)
-			parts.append("%d خشب" % stag_wood)
-			parts.append("أعشاب")
-		"goblin":
-			var goblin_ore := rng.randi_range(1, 2)
-			ore += goblin_ore
-			parts.append("%d خام" % goblin_ore)
+			drops["wood"] = rng.randi_range(1, 2)
+			drops["herbs"] = rng.randi_range(1, 2)
+		"goblin", "skeleton", "orc", "knight", "orc_chieftain":
+			drops["ore"] = rng.randi_range(1, 3)
 		"slime_green":
-			crystals += 1
-			parts.append("بلورة")
+			drops["crystals"] = rng.randi_range(1, 2)
 			if rng.randf() < 0.35:
-				herbs += 1
-				parts.append("أعشاب")
-		"ghost":
-			var ghost_crystals := rng.randi_range(1, 2)
-			crystals += ghost_crystals
-			parts.append("%d بلورة" % ghost_crystals)
-		"skeleton":
-			var skeleton_ore := rng.randi_range(1, 2)
-			ore += skeleton_ore
-			parts.append("%d خام" % skeleton_ore)
-		"golem":
-			var golem_ore := rng.randi_range(3, 5)
-			var golem_crystals := rng.randi_range(2, 3)
-			ore += golem_ore
-			crystals += golem_crystals
-			parts.append("%d خام" % golem_ore)
-			parts.append("%d بلورة" % golem_crystals)
-		_:
-			herbs += 1
-			parts.append("أعشاب")
-	return "غنيمة: " + "، ".join(parts)
+				drops["herbs"] = 1
+		"ghost", "bat":
+			drops["crystals"] = rng.randi_range(1, 2)
+		"golem", "golem_magma":
+			drops["ore"] = rng.randi_range(3, 6)
+			drops["crystals"] = rng.randi_range(2, 4)
+	for resource_id in drops.keys():
+		var amount := int(drops[resource_id])
+		_spawn_pickup(String(resource_id), amount, death_position + Vector2(rng.randf_range(-22.0, 22.0), rng.randf_range(-18.0, 18.0)))
+	return "سقطت موارد! اجمعها من الأرض" if not drops.is_empty() else ""
 
 func _schedule_enemy_respawn(respawn_data: Dictionary, wait_seconds: float) -> void:
 	var timer := get_tree().create_timer(maxf(1.0, wait_seconds))
@@ -446,7 +482,8 @@ func _handle_enemy_respawn(respawn_data: Dictionary) -> void:
 		String(respawn_data.get("pack_id", "voxel-dungeon")),
 		spawn_position,
 		int(respawn_data.get("level", 1)),
-		bool(respawn_data.get("boss", false))
+		bool(respawn_data.get("boss", false)),
+		false
 	)
 	_show_toast("عاد أحد وحوش المنطقة إلى مكانه")
 
