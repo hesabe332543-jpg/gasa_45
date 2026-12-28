@@ -1,1 +1,1 @@
-Validate the new stone resource pickups, saved village building levels, resource-cost construction and upgrades, building visual growth stages, blacksmith unlocks, crafted armor appearance and defense, and existing quest/combat systems. Do not export APK.
+Validate the new stone resource pickups, saved village building levels, resource-cost construction and upgrades, live building collisions, building visual growth stages, blacksmith unlocks, crafted armor appearance and defense, and existing quest/combat systems. Do not export APK.
