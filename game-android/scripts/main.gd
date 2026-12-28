@@ -88,11 +88,13 @@ func _process(delta: float) -> void:
 		autosave_timer = 0.0
 		_save_game(false)
 	var near_portal := current_area == "forest" and player.global_position.distance_to(portal_position) < 96.0
-	portal_button.visible = near_portal and enemies_defeated >= quest_goal and modal_root == null
-	if current_area == "forest" and enemies_defeated >= quest_goal and not near_portal:
+	portal_button.visible = near_portal and enemies_defeated >= quest_goal and bosses_defeated >= 1 and modal_root == null
+	if current_area == "forest" and enemies_defeated >= quest_goal and bosses_defeated < 1:
+		quest_label.text = "بقي حارس الأطلال! اهزم زعيم الغابة لفتح البوابة"
+	elif current_area == "forest" and enemies_defeated >= quest_goal and not near_portal:
 		quest_label.text = "أُزيل الحراس! اتجه إلى بوابة الأطلال"
 	elif current_area == "forest":
-		quest_label.text = "مهمة الغابة: اهزم الحراس %d / %d" % [mini(enemies_defeated, quest_goal), quest_goal]
+		quest_label.text = "الغابة: %d/%d حارسًا | الزعيم %d/1" % [mini(enemies_defeated, quest_goal), quest_goal, mini(bosses_defeated, 1)]
 	elif current_area == "dungeon":
 		quest_label.text = "زنزانة الحجر: %d/%d حارسًا | الزعماء %d/3" % [mini(enemies_defeated, dungeon_quest_goal), dungeon_quest_goal, mini(bosses_defeated, 3)]
 	_update_hud()
@@ -856,7 +858,7 @@ func _show_panel(kind: String) -> void:
 			body.add_child(_make_label("السحرة الأربعة الذين رفعتهم يعيشون في القرية ويساعدونك.", 14, Color(0.75, 0.9, 0.77)))
 			_add_ui_button(body, "افتح المهارات", Callable(self, "_show_skills"), Vector2(0, 42))
 		"quest":
-			body.add_child(_make_label("الغابة: اهزم %d وحوش وافتح بوابة الأطلال." % quest_goal, 16, Color(0.84, 0.95, 0.78)))
+			body.add_child(_make_label("الغابة: اهزم %d حارسًا وزعيم الأطلال، ثم افتح البوابة." % quest_goal, 16, Color(0.84, 0.95, 0.78)))
 			body.add_child(_make_label("الزنزانة: اهزم جميع الحراس الـ%d، ويجب هزيمة الزعماء الثلاثة." % dungeon_quest_goal, 14, Color(0.77, 0.85, 0.92)))
 			body.add_child(_make_label("اجمع العملات والموارد من الأرض والصناديق، واصنع جرعات وطوّر سلاحك.", 14, Color(0.97, 0.84, 0.59)))
 			_add_ui_button(body, "المتابعة", Callable(self, "_close_panel"), Vector2(0, 44))
@@ -943,7 +945,7 @@ func _continue_game() -> void:
 	is_game_started = true
 
 func _enter_portal() -> void:
-	if current_area != "forest" or enemies_defeated < quest_goal:
+	if current_area != "forest" or enemies_defeated < quest_goal or bosses_defeated < 1:
 		return
 	enemies_defeated = 0
 	bosses_defeated = 0
