@@ -6,6 +6,9 @@ const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const MAP_WIDTH := 48
 const MAP_HEIGHT := 32
 const TILE_SIZE := 32
+const NORMAL_RESPAWN_SECONDS := 150.0
+const BOSS_RESPAWN_SECONDS := 270.0
+const RESPAWN_SAFE_DISTANCE := 190.0
 
 var rng := RandomNumberGenerator.new()
 var world_root: Node2D
@@ -24,6 +27,12 @@ var experience := 0
 var skill_points := 2
 var health_potions := 2
 var mana_potions := 1
+var wood := 0
+var herbs := 0
+var ore := 0
+var crystals := 0
+var pending_respawns: Array[Dictionary] = []
+var game_session_id := 1
 var bonus_attack := 0
 var bonus_armor := 0
 var unlocked_skills: Array[String] = ["fireball"]
@@ -140,6 +149,7 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		_spawn_enemy("golem", "voxel-dungeon", Vector2(1370, 670), 3, true)
 		_add_portal_marker(Vector2(150, 790), "العودة")
 	world_root.process_mode = Node.PROCESS_MODE_INHERIT
+	_process_pending_respawns()
 	_update_hud()
 
 func _make_tile_set(pack_name: String) -> TileSet:
@@ -336,18 +346,120 @@ func _spawn_enemy(creature_id: String, pack_id: String, world_position: Vector2,
 	world_root.add_child(enemy)
 	enemy.position = world_position
 	enemy.configure(creature_id, pack_id, player, enemy_level, boss)
-	enemy.defeated.connect(_on_enemy_defeated)
+	enemy.defeated.connect(_on_enemy_defeated.bind(creature_id, pack_id, world_position, enemy_level, boss, current_area))
 	enemies.append(enemy)
 
-func _on_enemy_defeated(gold_reward: int, xp_reward: int) -> void:
+func _on_enemy_defeated(gold_reward: int, xp_reward: int, creature_id: String, pack_id: String, spawn_position: Vector2, enemy_level: int, boss: bool, area_name: String) -> void:
 	gold += gold_reward
 	experience += xp_reward
 	enemies_defeated += 1
+	var loot_message := _drop_resources(creature_id)
+	var respawn_data := {
+		"session": game_session_id,
+		"area": area_name,
+		"creature_id": creature_id,
+		"pack_id": pack_id,
+		"position": spawn_position,
+		"level": enemy_level,
+		"boss": boss
+	}
+	_schedule_enemy_respawn(respawn_data, BOSS_RESPAWN_SECONDS if boss else NORMAL_RESPAWN_SECONDS)
 	_check_level_up()
 	_save_game()
 	_update_hud()
+	if loot_message != "":
+		_show_toast(loot_message)
 	if current_area == "dungeon" and enemies_defeated >= 5:
 		_show_panel("victory")
+
+func _drop_resources(creature_id: String) -> String:
+	var parts := PackedStringArray()
+	match creature_id:
+		"moss_slime":
+		herbs += rng.randi_range(1, 2)
+			parts.append("أعشاب")
+		"canopy_spider":
+			herbs += 1
+			parts.append("أعشاب")
+			if rng.randf() < 0.25:
+				crystals += 1
+				parts.append("بلورة")
+		"oak_treant":
+			var wood_drop := rng.randi_range(2, 4)
+			wood += wood_drop
+			herbs += 1
+			parts.append("%d خشب" % wood_drop)
+			parts.append("أعشاب")
+		"grove_stag":
+			var stag_wood := rng.randi_range(1, 2)
+			wood += stag_wood
+			herbs += rng.randi_range(1, 2)
+			parts.append("%d خشب" % stag_wood)
+			parts.append("أعشاب")
+		"goblin":
+			var goblin_ore := rng.randi_range(1, 2)
+			ore += goblin_ore
+			parts.append("%d خام" % goblin_ore)
+		"slime_green":
+			crystals += 1
+			parts.append("بلورة")
+			if rng.randf() < 0.35:
+				herbs += 1
+				parts.append("أعشاب")
+		"ghost":
+			var ghost_crystals := rng.randi_range(1, 2)
+			crystals += ghost_crystals
+			parts.append("%d بلورة" % ghost_crystals)
+		"skeleton":
+			var skeleton_ore := rng.randi_range(1, 2)
+			ore += skeleton_ore
+			parts.append("%d خام" % skeleton_ore)
+		"golem":
+			var golem_ore := rng.randi_range(3, 5)
+			var golem_crystals := rng.randi_range(2, 3)
+			ore += golem_ore
+			crystals += golem_crystals
+			parts.append("%d خام" % golem_ore)
+			parts.append("%d بلورة" % golem_crystals)
+		_:
+			herbs += 1
+			parts.append("أعشاب")
+	return "غنيمة: " + "، ".join(parts)
+
+func _schedule_enemy_respawn(respawn_data: Dictionary, wait_seconds: float) -> void:
+	var timer := get_tree().create_timer(maxf(1.0, wait_seconds))
+	timer.timeout.connect(_handle_enemy_respawn.bind(respawn_data))
+
+func _handle_enemy_respawn(respawn_data: Dictionary) -> void:
+	if int(respawn_data.get("session", -1)) != game_session_id:
+		return
+	var area_name := String(respawn_data.get("area", "forest"))
+	if current_area != area_name or world_root == null or not is_instance_valid(world_root):
+		pending_respawns.append(respawn_data)
+		return
+	var spawn_position: Vector2 = respawn_data.get("position", Vector2.ZERO)
+	if player != null and is_instance_valid(player) and player.global_position.distance_to(spawn_position) < RESPAWN_SAFE_DISTANCE:
+		_schedule_enemy_respawn(respawn_data, 25.0)
+		return
+	_spawn_enemy(
+		String(respawn_data.get("creature_id", "goblin")),
+		String(respawn_data.get("pack_id", "voxel-dungeon")),
+		spawn_position,
+		int(respawn_data.get("level", 1)),
+		bool(respawn_data.get("boss", false))
+	)
+	_show_toast("عاد أحد وحوش المنطقة إلى مكانه")
+
+func _process_pending_respawns() -> void:
+	if pending_respawns.is_empty():
+		return
+	var waiting: Array[Dictionary] = []
+	for respawn_data in pending_respawns:
+		if String(respawn_data.get("area", "")) == current_area:
+			_handle_enemy_respawn(respawn_data)
+		else:
+			waiting.append(respawn_data)
+	pending_respawns = waiting
 
 func _check_level_up() -> void:
 	var threshold := 45 + level * 35
@@ -542,7 +654,7 @@ func _show_panel(kind: String) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal_root.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(420, 390)
+	panel.custom_minimum_size = Vector2(450, 480) if kind == "inventory" else Vector2(420, 390)
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.12, 0.19, 0.15, 0.99), Color(0.78, 0.65, 0.38)))
 	center.add_child(panel)
 	var body := VBoxContainer.new()
@@ -590,10 +702,14 @@ func _show_panel(kind: String) -> void:
 			_add_ui_button(body, "تحسين المهارات", Callable(self, "_show_skills"), Vector2(0, 38))
 		"inventory":
 			body.add_child(_make_label("جرعات الصحة: %d" % health_potions, 16, Color(1.0, 0.75, 0.68)))
-			_add_ui_button(body, "استخدم جرعة صحة", Callable(self, "_use_health_potion"), Vector2(0, 42))
+			_add_ui_button(body, "استخدم جرعة صحة", Callable(self, "_use_health_potion"), Vector2(0, 38))
 			body.add_child(_make_label("جرعات المانا: %d" % mana_potions, 16, Color(0.68, 0.82, 1.0)))
-			_add_ui_button(body, "استخدم جرعة مانا", Callable(self, "_use_mana_potion"), Vector2(0, 42))
-			_add_ui_button(body, "معلومات البطل", Callable(self, "_show_characters"), Vector2(0, 42))
+			_add_ui_button(body, "استخدم جرعة مانا", Callable(self, "_use_mana_potion"), Vector2(0, 38))
+			body.add_child(_make_label("المواد: خشب %d | أعشاب %d | خام %d | بلورات %d" % [wood, herbs, ore, crystals], 13, Color(0.89, 0.84, 0.66)))
+			_add_ui_button(body, "اصنع جرعة صحة — 3 أعشاب", Callable(self, "_craft_health_potion"), Vector2(0, 38))
+			_add_ui_button(body, "اصنع جرعة مانا — 2 بلورة", Callable(self, "_craft_mana_potion"), Vector2(0, 38))
+			_add_ui_button(body, "طوّر السيف — 4 خام + 2 خشب", Callable(self, "_craft_sword_upgrade"), Vector2(0, 38))
+			_add_ui_button(body, "معلومات البطل", Callable(self, "_show_characters"), Vector2(0, 38))
 		"settings":
 			_add_ui_button(body, "حفظ التقدم الآن", Callable(self, "_save_game"), Vector2(0, 46))
 			_add_ui_button(body, "الصوت: " + ("مفعّل" if sound_enabled else "مغلق"), Callable(self, "_toggle_sound"), Vector2(0, 42))
@@ -652,6 +768,12 @@ func _new_game() -> void:
 	skill_points = 2
 	health_potions = 2
 	mana_potions = 1
+	wood = 0
+	herbs = 0
+	ore = 0
+	crystals = 0
+	pending_respawns.clear()
+	game_session_id += 1
 	bonus_attack = 0
 	bonus_armor = 0
 	unlocked_skills = ["fireball"]
@@ -779,6 +901,35 @@ func _use_mana_potion() -> void:
 	_save_game()
 	_show_panel("inventory")
 
+func _craft_health_potion() -> void:
+	if herbs < 3:
+		_show_toast("تحتاج إلى 3 أعشاب لصنع جرعة الصحة")
+		return
+	herbs -= 3
+	health_potions += 1
+	_save_game()
+	_show_panel("inventory")
+
+func _craft_mana_potion() -> void:
+	if crystals < 2:
+		_show_toast("تحتاج إلى بلورتين لصنع جرعة المانا")
+		return
+	crystals -= 2
+	mana_potions += 1
+	_save_game()
+	_show_panel("inventory")
+
+func _craft_sword_upgrade() -> void:
+	if ore < 4 or wood < 2:
+		_show_toast("تحتاج إلى 4 خام و2 خشب لتطوير السيف")
+		return
+	ore -= 4
+	wood -= 2
+	bonus_attack += 2
+	_apply_player_stats()
+	_save_game()
+	_show_panel("inventory")
+
 func _show_shop() -> void:
 	_show_panel("shop")
 
@@ -841,6 +992,10 @@ func _save_game() -> void:
 		"skill_points": skill_points,
 		"health_potions": health_potions,
 		"mana_potions": mana_potions,
+		"wood": wood,
+		"herbs": herbs,
+		"ore": ore,
+		"crystals": crystals,
 		"bonus_attack": bonus_attack,
 		"bonus_armor": bonus_armor,
 		"unlocked_skills": unlocked_skills,
@@ -877,6 +1032,10 @@ func _load_game() -> void:
 	skill_points = int(data.get("skill_points", 2))
 	health_potions = int(data.get("health_potions", 2))
 	mana_potions = int(data.get("mana_potions", 1))
+	wood = int(data.get("wood", 0))
+	herbs = int(data.get("herbs", 0))
+	ore = int(data.get("ore", 0))
+	crystals = int(data.get("crystals", 0))
 	bonus_attack = int(data.get("bonus_attack", 0))
 	bonus_armor = int(data.get("bonus_armor", 0))
 	unlocked_skills = []
