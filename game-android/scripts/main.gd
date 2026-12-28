@@ -1243,17 +1243,17 @@ func _building_cost(building_id: String, next_level: int) -> Dictionary:
 			match next_level:
 				1: return {"wood": 20, "stone": 16, "ore": 6, "gold": 130}
 				2: return {"wood": 32, "stone": 28, "ore": 12, "crystals": 2, "gold": 260}
-			3: return {"wood": 48, "stone": 42, "ore": 18, "crystals": 4, "gold": 420}
+				3: return {"wood": 48, "stone": 42, "ore": 18, "crystals": 4, "gold": 420}
 		"market":
 			match next_level:
 				1: return {"wood": 18, "stone": 10, "ore": 3, "gold": 95}
 				2: return {"wood": 28, "stone": 18, "ore": 8, "gold": 190}
-			3: return {"wood": 42, "stone": 30, "ore": 14, "crystals": 2, "gold": 320}
+				3: return {"wood": 42, "stone": 30, "ore": 14, "crystals": 2, "gold": 320}
 		"walls":
 			match next_level:
 				1: return {"wood": 22, "stone": 24, "gold": 125}
 				2: return {"wood": 35, "stone": 42, "ore": 10, "gold": 260}
-			3: return {"wood": 50, "stone": 60, "ore": 18, "crystals": 3, "gold": 450}
+				3: return {"wood": 50, "stone": 60, "ore": 18, "crystals": 3, "gold": 450}
 	return {}
 
 func _resource_amount(resource_id: String) -> int:
