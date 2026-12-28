@@ -1,7 +1,7 @@
 Prepare selected game assets for the native Android build.
 
-Start curated asset pass.
+Import original CC0 top-down village and castle packs, preserve their licences,
+and curate runtime art into separate folders. Do not merge different tile scales
+into live maps until visual and collision checks are completed.
 
-Run compact copy now.
-
-Add uploaded town architecture and props.
+Run the compact copy pass now.

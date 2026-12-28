@@ -143,3 +143,23 @@
 - الأرشيفان الأصليان محفوظان في `uploads/source-zips-20261227/`.
 - الصور الأصلية محفوظة في `uploads/source-images-20261227/`.
 - لا تُحذف الملفات الأصلية عند تعديل نسخ العمل.
+
+
+## حزم إضافية مجانية للقرية والتحصينات — 28 ديسمبر 2026
+
+أضيفت مصادر CC0 جديدة إلى خطة الاستيراد، مع حفظ الأرشيفات الأصلية والتراخيص داخل المستودع:
+
+| الحزمة | المصدر | ما تقدمه | الترخيص |
+|---|---|---|---|
+| Pixel Village Pack | https://lazydev-oh.itch.io/pixel-village-pack | مباني قرية، متجر أسلحة، حدادة، مبنى تخزين، منجم وكهف، أكشاك سوق، خامات وأيقونات وموارد | CC0 1.0 |
+| Castle Siege Top-Down Pack — Free Sampler | https://venicemenacebakingco.itch.io/castle-siege-topdown-pack-free-sampler | قطع جدران وأسوار، بوابة، ساحة قلعة، جسر متحرك، راية ومجسمات دفاعية | CC0 |
+
+مسارات الأرشيف بعد التنزيل:
+- `uploads/free-cc0-world-packs/pixel-village-original.zip`
+- `uploads/free-cc0-world-packs/castle-siege-sampler-original.zip`
+
+مسارات أصول التشغيل المنظمة:
+- `game-android/assets/world-packs/pixel-village-cc0/`
+- `game-android/assets/world-packs/castle-siege-cc0/`
+
+**تنبيه دمج:** تحفظ الحزم منفصلة عن خريطة القرية الحالية إلى أن تتم مطابقة مقياس البلاطات والظلال والتصادمات. وجود ملفات PNG في المشروع لا يعني أن مبانيها ظهرت في الخريطة بعد.

@@ -1,4 +1,4 @@
-name: Prepare compact Godot game assets
+name: Prepare selected Godot runtime assets
 
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
         with:
           ref: godot-native-adventure
 
-      - name: Extract only runtime assets from the preserved CC0 archives
+      - name: Curate runtime art from preserved CC0 source archives
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -33,14 +33,19 @@ jobs:
 
           sources={
             "voxel-dungeon":root/"uploads/free-cc0-world-packs/voxel-dungeon-original.zip",
-            "voxel-forest-ruins":root/"uploads/free-cc0-world-packs/voxel-forest-ruins-original.zip"
+            "voxel-forest-ruins":root/"uploads/free-cc0-world-packs/voxel-forest-ruins-original.zip",
+            "pixel-village-cc0":root/"uploads/free-cc0-world-packs/pixel-village-original.zip",
+            "castle-siege-cc0":root/"uploads/free-cc0-world-packs/castle-siege-sampler-original.zip"
           }
           selected={
             "voxel-dungeon":["goblin","slime_green","bat","ghost","skeleton","orc","knight","golem"],
             "voxel-forest-ruins":["moss_slime","canopy_spider","oak_treant","grove_stag","ruin_golem","grove_watcher"]
           }
           summary={}
-          for pack,archive_path in sources.items():
+
+          # Preserve the exact known runtime subset for the existing Voxel atlases.
+          for pack in ["voxel-dungeon","voxel-forest-ruins"]:
+            archive_path=sources[pack]
             if not archive_path.is_file(): raise SystemExit(f"Missing preserved archive: {archive_path}")
             dest=packs/pack
             dest.mkdir(parents=True)
@@ -51,20 +56,16 @@ jobs:
                 target=dest/name
                 target.parent.mkdir(parents=True,exist_ok=True)
                 with z.open(name) as src, open(target,"wb") as dst: shutil.copyfileobj(src,dst)
-              # Tile art and data. Tile resources are built from JSON by the game at runtime.
               for name in ["LICENSE.txt","README.txt","environment/tileset.png","environment/tileset.json","environment/sample.tmx","environment/environment.tsx"]:
                 copy_member(name)
-              atlas_name="creatures/atlas.json"
-              atlas=json.loads(z.read(atlas_name))
+              atlas=json.loads(z.read("creatures/atlas.json"))
               keep=selected[pack]
               animations={k:v for k,v in atlas["animations"].items() if any(k.startswith(x+"_") for x in keep)}
               pages=sorted({v["page"] for v in animations.values()})
-              filtered={"pages":pages,"facings":atlas.get("facings",{}),"animations":animations}
-              target=dest/atlas_name
+              target=dest/"creatures/atlas.json"
               target.parent.mkdir(parents=True,exist_ok=True)
-              target.write_text(json.dumps(filtered,separators=(",",":"))+"\n",encoding="utf-8")
+              target.write_text(json.dumps({"pages":pages,"facings":atlas.get("facings",{}),"animations":animations},separators=(",",":"))+"\\n",encoding="utf-8")
               for page in pages: copy_member("creatures/"+page)
-              # UI parts used for in-game shop, status and inventory panels.
               ui_files=[
                 "ui/elements/button_normal.png","ui/elements/button_pressed.png","ui/elements/button_hover.png",
                 "ui/elements/panel_dark.png","ui/elements/panel_wood.png","ui/elements/panel_parchment.png",
@@ -74,15 +75,45 @@ jobs:
                 "ui/elements/bar_frame.png","ui/elements/bar_fill_hp.png","ui/elements/bar_fill_mana.png",
                 "ui/elements/bar_fill_xp.png","ui/elements/slot_normal.png","ui/elements/slot_selected.png"
               ]
-              for n in ui_files:
-                if n in all_names: copy_member(n)
-              # Useful compact spell effects.
-              for n in ["fx/sheets/fireball_play.png","fx/sheets/heal_play.png","fx/sheets/slash_play.png","fx/sheets/hit_spark_play.png","fx/sheets/level_up_play.png"]:
-                if n in all_names: copy_member(n)
+              for name in ui_files:
+                if name in all_names: copy_member(name)
+              for name in ["fx/sheets/fireball_play.png","fx/sheets/heal_play.png","fx/sheets/slash_play.png","fx/sheets/hit_spark_play.png","fx/sheets/level_up_play.png"]:
+                if name in all_names: copy_member(name)
               summary[pack]={"creatures":keep,"animations":len(animations),"atlas_pages":len(pages),"runtime_files":sum(1 for p in dest.rglob("*") if p.is_file())}
 
-          # The uploaded swordsman is the chosen playable hero. Keep the four animation sheets
-          # needed by the game, plus the user's four mage characters and town NPC sheets.
+          # The two new CC0 packs are retained as selectable, organized game art.
+          # They are not blindly mixed into the current village: tile size and art scale
+          # must be checked before placing them into a live map.
+          runtime_ext=(".png",".json",".tres",".tscn",".tmx",".tsx",".gd",".cfg",".txt",".md",".godot",".svg")
+          for pack in ["pixel-village-cc0","castle-siege-cc0"]:
+            archive_path=sources[pack]
+            if not archive_path.is_file(): raise SystemExit(f"Missing preserved archive: {archive_path}")
+            dest=packs/pack
+            dest.mkdir(parents=True)
+            copied=[]
+            total=0
+            with zipfile.ZipFile(archive_path) as z:
+              infos=z.infolist()
+              if len(infos)>20000: raise SystemExit(f"Refusing unusually large archive: {archive_path.name}")
+              for info in infos:
+                if info.is_dir(): continue
+                name=info.filename.replace("\\\\","/")
+                rel=Path(name)
+                if rel.is_absolute() or ".." in rel.parts: continue
+                low=name.lower()
+                if low.startswith("__macosx/") or rel.name.startswith("._") or rel.name.lower()==".ds_store": continue
+                if any(p in low for p in ("/preview/","/previews/","/gif/","/video/")): continue
+                if low.endswith((".gif",".ase",".aseprite",".psd",".mp4",".mov")): continue
+                if not low.endswith(runtime_ext): continue
+                if info.file_size>16*1024*1024 or total+info.file_size>120*1024*1024: continue
+                target=dest.joinpath(*rel.parts)
+                target.parent.mkdir(parents=True,exist_ok=True)
+                with z.open(info) as src, open(target,"wb") as dst: shutil.copyfileobj(src,dst)
+                total+=info.file_size
+                copied.append(target.relative_to(dest).as_posix())
+            summary[pack]={"runtime_files":len(copied),"bytes":total,"png":sum(p.lower().endswith(".png") for p in copied)}
+
+          # The user's uploaded swordsman is the chosen playable hero.
           hero_src=root/"extracted/hero/PNG/Swordsman_lvl1/Without_shadow"
           hero_dst=runtime/"player"
           hero_dst.mkdir(parents=True,exist_ok=True)
@@ -105,7 +136,6 @@ jobs:
             p=npc_src/name
             if p.is_file(): shutil.copy2(p,npc_dst/name)
 
-          # Preserve the user's separately uploaded town buildings and decorations as game props.
           village_dst=runtime/"village"
           village_dst.mkdir(parents=True,exist_ok=True)
           village_sources={
@@ -119,25 +149,28 @@ jobs:
           for name,source in village_sources.items():
             if source.is_file(): shutil.copy2(source,village_dst/name)
 
-          # Add an Arabic manifest documenting the curated runtime resources and their licences.
           manifest={
             "engine":"Godot 4.8",
             "hero":"User-uploaded Swordsman level 1 animation sheets",
-            "npc_images":["Mage1_without_shadow.png","Mage2_without_shadow.png","Mage3_without_shadow.png","Mage4_without_shadow.png","Citizen1_Walk_without_shadow.png","Fighter2_Walk_without_shadow.png"],
             "world_packs":summary,
-            "world_pack_license":"CC0 1.0 Universal; see each pack LICENSE.txt",
-            "note":"Only selected runtime files are inside game-android. Full original archives remain in uploads/free-cc0-world-packs/ outside the game project."
+            "licenses":{
+              "voxel-dungeon":"CC0 1.0",
+              "voxel-forest-ruins":"CC0 1.0",
+              "pixel-village-cc0":"CC0 1.0",
+              "castle-siege-cc0":"CC0 1.0"
+            },
+            "note":"New town and castle packs are included as organized runtime assets. Their tiles are kept separate until the map integration and scale are reviewed."
           }
-          (runtime/"ASSET_MANIFEST_AR.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          (runtime/"ASSET_MANIFEST_AR.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
           print(json.dumps(manifest,ensure_ascii=False,indent=2))
           PY
 
-      - name: Commit compact runtime assets
+      - name: Commit selected runtime assets
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A game-android/assets
-          git commit -m "Curate compact runtime assets for Godot Android game"
           git fetch origin godot-native-adventure
           git rebase origin/godot-native-adventure
+          git add -A game-android/assets
+          git commit -m "Add curated village and castle assets to Godot runtime"
           git push origin godot-native-adventure
