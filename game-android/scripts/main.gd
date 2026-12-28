@@ -145,6 +145,12 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		_spawn_enemy("grove_watcher", "voxel-forest-ruins", Vector2(1160, 260), 2)
 		_spawn_enemy("grove_stag", "voxel-forest-ruins", Vector2(1350, 560), 2)
 		_spawn_enemy("ruin_golem", "voxel-forest-ruins", Vector2(1420, 320), 3, true)
+		_spawn_enemy("moss_slime", "voxel-forest-ruins", Vector2(430, 300), 1)
+		_spawn_enemy("canopy_spider", "voxel-forest-ruins", Vector2(900, 600), 2)
+		_spawn_enemy("grove_stag", "voxel-forest-ruins", Vector2(1320, 900), 2)
+		_spawn_enemy("oak_treant", "voxel-forest-ruins", Vector2(620, 950), 2)
+		_spawn_enemy("grove_watcher", "voxel-forest-ruins", Vector2(1100, 850), 2)
+		_spawn_enemy("canopy_spider", "voxel-forest-ruins", Vector2(980, 250), 2)
 		portal_position = Vector2(1390, 820)
 		_add_portal_marker(portal_position, "بوابة الزنزانة")
 	else:
@@ -159,6 +165,12 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		_spawn_enemy("knight", "voxel-dungeon", Vector2(1250, 820), 3)
 		_spawn_enemy("orc_chieftain", "voxel-dungeon", Vector2(1260, 270), 4, true)
 		_spawn_enemy("golem_magma", "voxel-dungeon", Vector2(1440, 760), 4, true)
+		_spawn_enemy("goblin", "voxel-dungeon", Vector2(420, 330), 2)
+		_spawn_enemy("skeleton", "voxel-dungeon", Vector2(700, 570), 2)
+		_spawn_enemy("ghost", "voxel-dungeon", Vector2(980, 900), 3)
+		_spawn_enemy("bat", "voxel-dungeon", Vector2(1050, 300), 2)
+		_spawn_enemy("orc", "voxel-dungeon", Vector2(850, 950), 3)
+		_spawn_enemy("knight", "voxel-dungeon", Vector2(1320, 520), 3)
 		_add_portal_marker(Vector2(150, 790), "العودة")
 	_spawn_world_resources(area_name)
 	world_root.process_mode = Node.PROCESS_MODE_INHERIT
@@ -379,6 +391,13 @@ func _spawn_world_resources(area_name: String) -> void:
 		_spawn_pickup("herbs", 1, Vector2(360, 880), 65.0)
 		_spawn_pickup("ore", 2, Vector2(1295, 690), 110.0)
 		_spawn_pickup("crystals", 1, Vector2(760, 260), 120.0)
+		_spawn_pickup("crystals", 1, Vector2(940, 260), 120.0)
+		_spawn_pickup("wood", 2, Vector2(390, 930), 85.0)
+		_spawn_pickup("wood", 3, Vector2(1120, 720), 95.0)
+		_spawn_pickup("herbs", 2, Vector2(900, 930), 65.0)
+		_spawn_pickup("ore", 2, Vector2(1370, 500), 110.0)
+		_spawn_pickup("health_potion", 1, Vector2(650, 740), 150.0)
+		_spawn_pickup("mana_potion", 1, Vector2(1060, 420), 150.0)
 		_spawn_pickup("chest", 65, Vector2(1430, 930))
 	else:
 		_spawn_pickup("ore", 3, Vector2(480, 850), 110.0)
@@ -386,6 +405,14 @@ func _spawn_world_resources(area_name: String) -> void:
 		_spawn_pickup("crystals", 2, Vector2(1080, 300), 125.0)
 		_spawn_pickup("crystals", 1, Vector2(1320, 900), 125.0)
 		_spawn_pickup("herbs", 2, Vector2(420, 430), 75.0)
+		_spawn_pickup("ore", 2, Vector2(1180, 600), 110.0)
+		_spawn_pickup("crystals", 2, Vector2(560, 260), 125.0)
+		_spawn_pickup("crystals", 1, Vector2(920, 940), 125.0)
+		_spawn_pickup("herbs", 2, Vector2(350, 760), 75.0)
+		_spawn_pickup("herbs", 1, Vector2(1280, 350), 75.0)
+		_spawn_pickup("wood", 2, Vector2(500, 500), 95.0)
+		_spawn_pickup("health_potion", 1, Vector2(760, 920), 150.0)
+		_spawn_pickup("mana_potion", 1, Vector2(1380, 550), 150.0)
 		_spawn_pickup("chest", 95, Vector2(1450, 420))
 
 func _on_pickup_collected(resource_id: String, amount: int, pickup_position: Vector2) -> void:
@@ -400,6 +427,10 @@ func _on_pickup_collected(resource_id: String, amount: int, pickup_position: Vec
 			ore += amount
 		"crystals":
 			crystals += amount
+		"health_potion":
+			health_potions += amount
+		"mana_potion":
+			mana_potions += amount
 		"chest":
 			gold += amount
 			crystals += rng.randi_range(1, 3)
@@ -415,6 +446,8 @@ func _resource_arabic_name(resource_id: String) -> String:
 		"herbs": return "عشب"
 		"ore": return "خام"
 		"crystals": return "بلورة"
+		"health_potion": return "جرعة صحة"
+		"mana_potion": return "جرعة مانا"
 	return "غنيمة"
 
 func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector2, creature_id: String, pack_id: String, spawn_position: Vector2, enemy_level: int, boss: bool, area_name: String, counts_for_quest: bool) -> void:
@@ -528,9 +561,9 @@ func _check_level_up() -> void:
 		bonus_attack += 2
 		bonus_armor += 1
 		if player != null and is_instance_valid(player):
-			player.attack_power = 12 + bonus_attack
+			player.attack_power = 16 + bonus_attack
 			player.armor = bonus_armor
-			player.max_health += 8
+			player.max_health += 12
 			player.max_mana += 5
 			player.restore_health(8)
 			player.restore_mana(5)
@@ -557,9 +590,9 @@ func _on_player_died() -> void:
 	_show_panel("defeat")
 
 func _apply_player_stats() -> void:
-	player.attack_power = 12 + bonus_attack
+	player.attack_power = 16 + bonus_attack
 	player.armor = bonus_armor
-	player.max_health = 100 + (level - 1) * 8
+	player.max_health = 150 + (level - 1) * 12
 	player.max_mana = 60 + (level - 1) * 5
 	player.health = mini(player.max_health, player.health if player.health > 0 else player.max_health)
 	player.mana = mini(player.max_mana, player.mana if player.mana > 0 else player.max_mana)
