@@ -57,6 +57,31 @@ func _make_polygon(points: PackedVector2Array, color: Color, target: Node = null
 	return polygon
 
 func _build_visual() -> void:
+	var icon_path := "res://assets/ui/resource_icons.svg"
+	if ResourceLoader.exists(icon_path):
+		var icon_texture: Texture2D = load(icon_path)
+		var icon_index := {"gold": 0, "wood": 1, "herbs": 2, "ore": 3, "crystals": 4, "chest": 5, "health_potion": 6, "mana_potion": 7}.get(resource_id, -1)
+		if icon_index >= 0:
+			var atlas := AtlasTexture.new()
+			atlas.atlas = icon_texture
+			atlas.region = Rect2(icon_index * 48, 0, 48, 48)
+			var icon := Sprite2D.new()
+			icon.texture = atlas
+			icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			icon.scale = Vector2(0.82, 0.82)
+			visual_root.add_child(icon)
+			var caption := Label.new()
+			caption.text = _display_name() + ("×%d" % quantity if resource_id not in ["chest", "health_potion", "mana_potion"] else "")
+			caption.position = Vector2(-42, 18)
+			caption.size = Vector2(84, 20)
+			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			caption.add_theme_font_size_override("font_size", 10)
+			caption.add_theme_color_override("font_color", Color(1.0, 0.96, 0.78))
+			caption.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.02, 0.95))
+			caption.add_theme_constant_override("shadow_offset_x", 1)
+			caption.add_theme_constant_override("shadow_offset_y", 1)
+			visual_root.add_child(caption)
+			return
 	_make_polygon(_circle_points(17.0), Color(0.12, 0.16, 0.12, 0.28))
 	match resource_id:
 		"gold":
@@ -102,6 +127,8 @@ func _display_name() -> String:
 		"ore": return "خام"
 		"crystals": return "بلور"
 		"chest": return "صندوق"
+		"health_potion": return "صحة"
+		"mana_potion": return "مانا"
 	return "غنيمة"
 
 func _on_body_entered(body: Node2D) -> void:
