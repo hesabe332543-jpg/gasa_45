@@ -1,1 +1,1 @@
-Validate atlas hit-frame attack timing, boss special telegraphs, dungeon spike traps and integrated CC0 combat VFX. Do not export APK.
+Validate the dedicated village map, seven interactive NPCs, side-quest acceptance/rewards/save persistence, village travel, and existing forest/dungeon combat. Do not export APK.
