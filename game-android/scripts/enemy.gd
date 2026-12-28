@@ -209,9 +209,11 @@ func _build_creature_animations() -> void:
 	_animation_durations.clear()
 
 	for clip_key in parsed.get("animations", {}).keys():
-		if not String(clip_key).begins_with(creature_id + "_"):
-			continue
 		var meta: Dictionary = parsed.animations[clip_key]
+		# Compare the atlas asset identifier exactly. Prefix matching would mix
+		# "orc" with "orc_chieftain", and "golem" with "golem_magma".
+		if String(meta.get("asset", "")) != creature_id:
+			continue
 		var facing: String = String(meta.get("facing", "down"))
 		var action: String = String(meta.get("animation", "idle"))
 		if action in ["fly", "hop"]:
