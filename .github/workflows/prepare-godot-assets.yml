@@ -5,7 +5,7 @@ on:
     branches:
       - godot-native-adventure
     paths:
-      - GODOT_ASSET_IMPORT_TRIGGER.md
+      - WORLD_PACKS_READY.md
 
 permissions:
   contents: write

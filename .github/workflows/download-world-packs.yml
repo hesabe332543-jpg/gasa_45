@@ -139,6 +139,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin godot-native-adventure
           git rebase origin/godot-native-adventure
-          git add game-android/assets/world-packs uploads/free-cc0-world-packs GODOT_ASSET_IMPORT_TRIGGER.md
+          printf "The CC0 world pack download and extraction completed.\\n" > WORLD_PACKS_READY.md
+          git add game-android/assets/world-packs uploads/free-cc0-world-packs WORLD_PACKS_READY.md
           git commit -m "Import free CC0 village and castle game asset packs"
           git push origin godot-native-adventure
