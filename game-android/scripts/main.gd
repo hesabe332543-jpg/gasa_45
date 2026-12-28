@@ -490,8 +490,9 @@ func _handle_enemy_respawn(respawn_data: Dictionary) -> void:
 	if int(respawn_data.get("session", -1)) != game_session_id:
 		return
 	var area_name := String(respawn_data.get("area", "forest"))
+	# Re-entering an area rebuilds its standard spawn roster, so do not queue
+	# an extra copy of an old enemy while that area is not active.
 	if current_area != area_name or world_root == null or not is_instance_valid(world_root):
-		pending_respawns.append(respawn_data)
 		return
 	var spawn_position: Vector2 = respawn_data.get("position", Vector2.ZERO)
 	if player != null and is_instance_valid(player) and player.global_position.distance_to(spawn_position) < RESPAWN_SAFE_DISTANCE:
