@@ -19,7 +19,7 @@ var current_area := "forest"
 var portal_position := Vector2(1390, 820)
 var enemies_defeated := 0
 var quest_goal := 12
-var dungeon_quest_goal := 12
+var dungeon_quest_goal := 16
 var has_save := false
 var is_game_started := false
 
@@ -39,7 +39,7 @@ var bonus_attack := 0
 var bonus_armor := 0
 var unlocked_skills: Array[String] = ["fireball"]
 var sound_enabled := true
-var saved_health := 100
+var saved_health := 150
 var saved_mana := 60
 var saved_player_x := 250.0
 var saved_player_y := 790.0
@@ -47,6 +47,7 @@ var saved_player_y := 790.0
 var fireball_cooldown := 0.0
 var heal_cooldown := 0.0
 var dash_cooldown := 0.0
+var autosave_timer := 0.0
 
 var canvas: CanvasLayer
 var hud_root: Control
@@ -73,6 +74,10 @@ func _process(delta: float) -> void:
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
 	if player == null or not is_instance_valid(player):
 		return
+	autosave_timer += delta
+	if autosave_timer >= 30.0 and is_game_started:
+		autosave_timer = 0.0
+		_save_game(false)
 	var near_portal := current_area == "forest" and player.global_position.distance_to(portal_position) < 96.0
 	portal_button.visible = near_portal and enemies_defeated >= quest_goal and modal_root == null
 	if current_area == "forest" and enemies_defeated >= quest_goal and not near_portal:
@@ -624,7 +629,7 @@ func _build_user_interface() -> void:
 	top.add_child(row)
 	level_label = _make_label("المستوى 1", 16, Color(1.0, 0.86, 0.57))
 	row.add_child(level_label)
-	hp_label = _make_label("❤️ 100/100", 15, Color(1.0, 0.78, 0.72))
+	hp_label = _make_label("❤️ 150/150", 15, Color(1.0, 0.78, 0.72))
 	row.add_child(hp_label)
 	mana_label = _make_label("✦ 60/60", 15, Color(0.66, 0.82, 1.0))
 	row.add_child(mana_label)
@@ -786,8 +791,8 @@ func _show_panel(kind: String) -> void:
 			_add_ui_button(body, "الإعدادات", Callable(self, "_show_settings"), Vector2(0, 44))
 		"shop":
 			body.add_child(_make_label("ذهبك الحالي: %d ◈" % gold, 17, Color(1.0, 0.86, 0.48)))
-			_add_ui_button(body, "جرعة صحة +45  —  25 ذهب", func(): _buy_item("health"), Vector2(0, 42))
-			_add_ui_button(body, "جرعة مانا +30  —  20 ذهب", func(): _buy_item("mana"), Vector2(0, 42))
+			_add_ui_button(body, "جرعة صحة +55  —  25 ذهب", func(): _buy_item("health"), Vector2(0, 42))
+			_add_ui_button(body, "جرعة مانا +35  —  20 ذهب", func(): _buy_item("mana"), Vector2(0, 42))
 			_add_ui_button(body, "تقوية السيف +3 ضرر  —  70 ذهب", func(): _buy_item("sword"), Vector2(0, 42))
 			_add_ui_button(body, "تقوية الدرع +2  —  60 ذهب", func(): _buy_item("armor"), Vector2(0, 42))
 			_add_ui_button(body, "تعلم مهارة جديدة", Callable(self, "_show_skills"), Vector2(0, 42))
@@ -814,14 +819,14 @@ func _show_panel(kind: String) -> void:
 			_add_ui_button(body, "العودة إلى القائمة الرئيسية", Callable(self, "_show_home"), Vector2(0, 42))
 		"character":
 			body.add_child(_make_label("البطل: فارس السيف — المستوى %d" % level, 17, Color(1.0, 0.86, 0.54)))
-			body.add_child(_make_label("قوة السيف: %d" % (12 + bonus_attack), 15, Color(0.92, 0.92, 0.84)))
+			body.add_child(_make_label("قوة السيف: %d" % (16 + bonus_attack), 15, Color(0.92, 0.92, 0.84)))
 			body.add_child(_make_label("الدفاع: %d" % bonus_armor, 15, Color(0.92, 0.92, 0.84)))
-			body.add_child(_make_label("الحياة القصوى: %d" % (100 + (level - 1) * 8), 15, Color(1.0, 0.75, 0.68)))
+			body.add_child(_make_label("الحياة القصوى: %d" % (150 + (level - 1) * 12), 15, Color(1.0, 0.75, 0.68)))
 			body.add_child(_make_label("السحرة الأربعة الذين رفعتهم يعيشون في القرية ويساعدونك.", 14, Color(0.75, 0.9, 0.77)))
 			_add_ui_button(body, "افتح المهارات", Callable(self, "_show_skills"), Vector2(0, 42))
 		"quest":
 			body.add_child(_make_label("الغابة: اهزم %d وحوش وافتح بوابة الأطلال." % quest_goal, 16, Color(0.84, 0.95, 0.78)))
-			body.add_child(_make_label("الزنزانة: اهزم %d حراس ومن بينهم ثلاثة زعماء." % dungeon_quest_goal, 14, Color(0.77, 0.85, 0.92)))
+			body.add_child(_make_label("الزنزانة: اهزم جميع الحراس الـ%d، ومن بينهم ثلاثة زعماء." % dungeon_quest_goal, 14, Color(0.77, 0.85, 0.92)))
 			body.add_child(_make_label("اجمع العملات والموارد من الأرض والصناديق، واصنع جرعات وطوّر سلاحك.", 14, Color(0.97, 0.84, 0.59)))
 			_add_ui_button(body, "المتابعة", Callable(self, "_close_panel"), Vector2(0, 44))
 		"defeat":
@@ -876,7 +881,7 @@ func _new_game() -> void:
 	unlocked_skills = ["fireball"]
 	enemies_defeated = 0
 	has_save = false
-	saved_health = 100
+	saved_health = 150
 	saved_mana = 60
 	saved_player_x = 250.0
 	saved_player_y = 790.0
@@ -912,10 +917,6 @@ func _attack_button() -> void:
 func _cast_fireball() -> void:
 	if player == null or not unlocked_skills.has("fireball") or fireball_cooldown > 0.0:
 		return
-	if not player.spend_mana(14):
-		_show_toast("لا توجد مانا كافية")
-		return
-	fireball_cooldown = 3.5
 	var target_enemy: AdventureEnemy = null
 	var best_distance := 330.0
 	for enemy in enemies:
@@ -925,11 +926,15 @@ func _cast_fireball() -> void:
 		if distance < best_distance:
 			best_distance = distance
 			target_enemy = enemy
-	if target_enemy != null:
-		target_enemy.take_damage(24 + bonus_attack * 2)
-		_show_toast("كرة نار! أصابت العدو")
-	else:
-		_show_toast("لا يوجد عدو قريب")
+	if target_enemy == null:
+		_show_toast("لا يوجد عدو قريب — لم تُستهلك المانا")
+		return
+	if not player.spend_mana(14):
+		_show_toast("لا توجد مانا كافية")
+		return
+	fireball_cooldown = 3.5
+	target_enemy.take_damage(24 + bonus_attack * 2)
+	_show_toast("كرة نار! أصابت العدو")
 
 func _cast_heal() -> void:
 	if player == null or not unlocked_skills.has("heal") or heal_cooldown > 0.0:
@@ -949,7 +954,8 @@ func _cast_dash() -> void:
 		return
 	dash_cooldown = 5.0
 	player.boost_speed(1.35)
-	_show_toast("اندفاع سريع!")
+	player.grant_invulnerability(0.65)
+	_show_toast("اندفاع مراوغ! حماية مؤقتة")
 
 func _learn_skill(skill_id: String, required_level: int, point_cost: int) -> void:
 	if unlocked_skills.has(skill_id) or level < required_level or skill_points < point_cost:
@@ -984,6 +990,9 @@ func _use_health_potion() -> void:
 	if health_potions <= 0 or player == null:
 		_show_toast("لا توجد جرعة صحة")
 		return
+	if player.health >= player.max_health:
+		_show_toast("صحتك ممتلئة — احتفظ بالجرعة")
+		return
 	health_potions -= 1
 	player.restore_health(55)
 	_save_game()
@@ -992,6 +1001,9 @@ func _use_health_potion() -> void:
 func _use_mana_potion() -> void:
 	if mana_potions <= 0 or player == null:
 		_show_toast("لا توجد جرعة مانا")
+		return
+	if player.mana >= player.max_mana:
+		_show_toast("المانا ممتلئة — احتفظ بالجرعة")
 		return
 	mana_potions -= 1
 	player.restore_mana(35)
@@ -1074,9 +1086,9 @@ func _update_hud() -> void:
 	gold_label.text = "◈ %d" % gold
 	level_label.text = "المستوى %d  •  XP %d" % [level, experience]
 
-func _save_game() -> void:
+func _save_game(show_feedback: bool = true) -> void:
 	var player_position := Vector2(250, 790)
-	var hp := 100
+	var hp := 150
 	var mana := 60
 	if player != null and is_instance_valid(player):
 		player_position = player.position
@@ -1108,7 +1120,8 @@ func _save_game() -> void:
 	if file != null:
 		file.store_string(JSON.stringify(data))
 		has_save = true
-		_show_toast("تم حفظ تقدمك")
+		if show_feedback:
+			_show_toast("تم حفظ تقدمك")
 	_update_hud()
 
 func _load_game() -> void:
