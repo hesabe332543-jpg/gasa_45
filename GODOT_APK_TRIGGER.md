@@ -17,3 +17,5 @@ Build a fresh debug Android APK with the latest monster AI, timed respawns, reso
 Build a new Android test APK containing visible gathering nodes, physical dropped loot and coins, treasure chests, ten enemies per area, and expanded boss encounters.
 
 Build a fresh Android debug APK validating exact per-creature atlas animations, telegraphed melee hits, dodgeable grove-watcher projectiles, and rebalanced monster/boss health and damage.
+
+Build a new Android APK with final sword-damage and level-up stat calculation fixes.
