@@ -528,6 +528,8 @@ func _check_level_up() -> void:
 		bonus_attack += 2
 		bonus_armor += 1
 		if player != null and is_instance_valid(player):
+			player.attack_power = 12 + bonus_attack
+			player.armor = bonus_armor
 			player.max_health += 8
 			player.max_mana += 5
 			player.restore_health(8)
@@ -547,7 +549,7 @@ func _on_player_attack() -> void:
 			continue
 		var offset: Vector2 = enemy.global_position - player.global_position
 		if offset.length() <= 92.0 and (offset.normalized().dot(direction) > -0.15):
-			enemy.take_damage(player.attack_power + bonus_attack)
+			enemy.take_damage(player.attack_power)
 			break
 
 func _on_player_died() -> void:
