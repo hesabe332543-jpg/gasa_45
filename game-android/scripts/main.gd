@@ -4,6 +4,7 @@ const PLAYER_SCENE = preload("res://scenes/player.tscn")
 const ENEMY_SCENE = preload("res://scenes/enemy.tscn")
 const PICKUP_SCRIPT = preload("res://scripts/resource_pickup.gd")
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
+const TRAP_SCRIPT = preload("res://scripts/trap.gd")
 const MAP_WIDTH := 48
 const MAP_HEIGHT := 32
 const TILE_SIZE := 32
@@ -171,6 +172,9 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		_add_portal_marker(portal_position, "بوابة الزنزانة")
 	else:
 		_add_dungeon_props()
+		_spawn_world_trap(Vector2(880, 528), 2)
+		_spawn_world_trap(Vector2(520, 360), 1)
+		_spawn_world_trap(Vector2(1120, 930), 2)
 		_spawn_enemy("goblin", "voxel-dungeon", Vector2(550, 610), 2)
 		_spawn_enemy("slime_green", "voxel-dungeon", Vector2(760, 430), 2)
 		_spawn_enemy("ghost", "voxel-dungeon", Vector2(940, 700), 2)
@@ -397,6 +401,12 @@ func _spawn_pickup(resource_id: String, amount: int, world_position: Vector2, re
 	pickup.collected.connect(_on_pickup_collected)
 	world_root.add_child(pickup)
 	return pickup
+
+func _spawn_world_trap(world_position: Vector2, trap_level: int) -> void:
+	var trap: Area2D = TRAP_SCRIPT.new()
+	trap.configure(trap_level)
+	trap.position = world_position
+	world_root.add_child(trap)
 
 func _spawn_world_resources(area_name: String) -> void:
 	if area_name == "forest":
