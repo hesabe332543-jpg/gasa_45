@@ -1,5 +1,1 @@
-Run headless validation for the native Android game.
-
-Run project validation.
-
-Retry Godot parser after player fix.
+Run the expanded Arabic adventure validation after the icon, loot, enemy density and combat rebalance update.
