@@ -1127,7 +1127,7 @@ func _resource_amount(resource_id: String) -> int:
 	return 0
 
 func _cost_description(cost: Dictionary) -> String:
-	var labels: Array[String] = []
+	var labels := PackedStringArray()
 	for resource_id in ["wood", "stone", "ore", "crystals", "gold"]:
 		if cost.has(resource_id):
 			var resource_name := "ذهب" if resource_id == "gold" else ("خشب" if resource_id == "wood" else ("حجر" if resource_id == "stone" else ("حديد" if resource_id == "ore" else "بلورات")))
@@ -1183,7 +1183,8 @@ func _add_building_menu(parent: VBoxContainer) -> void:
 func _build_or_upgrade_building(building_id: String) -> void:
 	if building_id not in BUILDING_IDS:
 		return
-	var next_level := _building_level(building_id) + 1
+	var previous_level := _building_level(building_id)
+	var next_level := previous_level + 1
 	if next_level > 3:
 		return
 	var requirement := _building_unlock_reason(building_id, next_level)
@@ -1196,6 +1197,9 @@ func _build_or_upgrade_building(building_id: String) -> void:
 		return
 	_pay_cost(cost)
 	village_buildings[building_id] = next_level
+	if previous_level == 0 and current_area == "village":
+		var plot_position: Vector2 = BUILDING_POSITIONS[building_id]
+		_add_solid_rect(plot_position + Vector2(0, -10), Vector2(96, 58))
 	_refresh_village_buildings()
 	if building_id == "smithy":
 		_ensure_blacksmith_npc()
