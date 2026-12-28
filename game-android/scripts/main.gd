@@ -589,13 +589,18 @@ func _on_player_attack() -> void:
 		"up": direction = Vector2.UP
 		"left": direction = Vector2.LEFT
 		"right": direction = Vector2.RIGHT
+	var closest_enemy: AdventureEnemy = null
+	var closest_distance := 92.0
 	for enemy in enemies:
 		if enemy == null or not is_instance_valid(enemy) or enemy.is_dead:
 			continue
 		var offset: Vector2 = enemy.global_position - player.global_position
-		if offset.length() <= 92.0 and (offset.normalized().dot(direction) > -0.15):
-			enemy.take_damage(player.attack_power)
-			break
+		var distance := offset.length()
+		if distance <= closest_distance and (offset.normalized().dot(direction) > -0.15):
+			closest_distance = distance
+			closest_enemy = enemy
+	if closest_enemy != null:
+		closest_enemy.take_damage(player.attack_power)
 
 func _on_player_died() -> void:
 	_save_game()
