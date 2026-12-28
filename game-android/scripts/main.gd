@@ -510,6 +510,10 @@ func _drop_resources(creature_id: String, death_position: Vector2) -> String:
 		"golem_magma":
 			drops["ore"] = rng.randi_range(5, 8)
 			drops["crystals"] = rng.randi_range(3, 5)
+	if rng.randf() < 0.12:
+		drops["health_potion"] = 1
+	if rng.randf() < 0.10:
+		drops["mana_potion"] = 1
 	for resource_id in drops.keys():
 		var amount := int(drops[resource_id])
 		_spawn_pickup(String(resource_id), amount, death_position + Vector2(rng.randf_range(-22.0, 22.0), rng.randf_range(-18.0, 18.0)))
