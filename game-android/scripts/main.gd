@@ -404,7 +404,7 @@ func _spawn_pickup(resource_id: String, amount: int, world_position: Vector2, re
 
 func _spawn_world_trap(world_position: Vector2, trap_level: int) -> void:
 	var trap: Area2D = TRAP_SCRIPT.new()
-	trap.configure(trap_level)
+	trap.call("configure", trap_level)
 	trap.position = world_position
 	world_root.add_child(trap)
 
