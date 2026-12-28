@@ -421,7 +421,7 @@ func _begin_attack() -> void:
 					special_attack_damage = contact_damage + 4
 			if special_attack_kind != "":
 				attack_timer = maxf(attack_timer, 1.20)
-				attack_windup_timer = maxf(attack_windup_timer, 0.88)
+				attack_windup_timer = maxf(attack_windup_timer, 0.72)
 	attack_cooldown = maxf(attack_interval, attack_timer + 0.20)
 	pending_attack = true
 	_play_state("attack")
