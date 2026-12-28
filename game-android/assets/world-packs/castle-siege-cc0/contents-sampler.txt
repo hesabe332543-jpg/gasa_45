@@ -1,0 +1,29 @@
+Castle Siege Top-Down Pack — Free Sampler — contents
+(20 pieces, free, CC0)
+
+TILESET — sampler_tileset_16.png (16 tiles, rows 1-2 of the full tileset:
+  courtyard flagstones + castle walls; measured grid, same gutters as the
+  full sheet — columns x 3/244/484/723/963/1205/1446/1683, rows y 3/251)
+  Row 1 — courtyard flagstones (8): plain, moss corner, cracked, mossy,
+    heavily cracked, mossy + cracked, cracked + moss, mossy cracked
+  Row 2 — castle walls (8): gatehouse front, battlement wall, battlement +
+    arrow slit, battlement + 2 slits, ruined wall, corner tower, wall + slit
+    + grass base, cracked wall + grass base
+
+PROPS — sampler_props_3.png (3 props on one strip) + 3 individual crops
+  1. drawbridge-3-states — raised / lowering / lowered in one cell
+  2. trebuchet — the siege engine
+  3. banner-pole — crimson swallowtail on a tall wooden pole
+
+NPC — sampler_fox_knight_npc_idle_2f.png (fox knight, back view, 2-frame
+  breathing idle, 450 ms/frame; frames are 1600x1600 each)
+
+COVER — sampler_cover.jpg (built from sampler contents only: flagstone tile
+  background + the fox knight + the 3 props)
+
+LICENSE — LICENSE.txt (CC0)
+README — README-sampler.md
+
+The sampler is a strict subset of the paid pack: 16 of 40 tiles, 3 of 9
+props, NPC idle only (no walk row, no banner-wave animation, no scene).
+The full pack is $4.99 — see README-sampler.md for the link.
