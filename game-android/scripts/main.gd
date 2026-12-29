@@ -1123,7 +1123,7 @@ func _build_user_interface() -> void:
 	status_row.add_child(mana_label)
 	gold_label = _make_label("◈ 0", 11, Color(1.0, 0.86, 0.46))
 	status_row.add_child(gold_label)
-	resource_button = _add_ui_button(status_row, "موارد ▾", Callable(self, "_toggle_resource_panel"), Vector2(54, 32))
+	resource_button = _add_ui_button(status_row, "موارد", Callable(self, "_toggle_resource_panel"), Vector2(60, 32))
 	_add_ui_button(status_row, "Ⅱ", Callable(self, "_show_settings"), Vector2(34, 32))
 
 	var action_row := HBoxContainer.new()
@@ -1292,11 +1292,11 @@ func _toggle_resource_panel() -> void:
 	if modal_root != null:
 		resource_panel.visible = false
 		if resource_button != null:
-			resource_button.text = "موارد ▾"
+			resource_button.text = "موارد"
 		return
 	resource_panel.visible = not resource_panel.visible
 	if resource_button != null:
-		resource_button.text = "موارد ▲" if resource_panel.visible else "موارد ▾"
+		resource_button.text = "إخفاء" if resource_panel.visible else "موارد"
 func _save_game_with_feedback() -> void:
 	if _save_game(false):
 		_show_toast("تم حفظ تقدمك بنجاح")
@@ -1306,7 +1306,7 @@ func _show_panel(kind: String) -> void:
 	if resource_panel != null:
 		resource_panel.visible = false
 	if resource_button != null:
-		resource_button.text = "موارد ▾"
+		resource_button.text = "موارد"
 	if modal_root != null and is_instance_valid(modal_root):
 		modal_root.queue_free()
 	modal_root = Control.new()
