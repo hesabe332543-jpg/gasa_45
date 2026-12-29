@@ -157,3 +157,5 @@ Village fortification damage and repair (2026-12-29):
 - The repair panel shows current durability and repair costs for each damaged segment or tower; each repair restores 35% durability.
 - Legacy saves with existing walls/towers but no defense-health data initialize those pieces at full durability; new worlds start with no defenses built.
 - Validate Godot 4.8 import/parse and headless main-scene startup; no APK export or physical device test.
+
+Raider structure reach refinement: village raiders use enough attack reach to strike a tower from the edge of its construction collision body rather than getting stuck against the tower footprint.

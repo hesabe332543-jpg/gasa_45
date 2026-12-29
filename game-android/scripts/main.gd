@@ -817,6 +817,7 @@ func _spawn_enemy(creature_id: String, pack_id: String, world_position: Vector2,
 	enemy.is_village_raider = raid_enemy
 	if raid_enemy:
 		enemy.aggro_range = maxf(enemy.aggro_range, 560.0)
+		enemy.attack_range = maxf(enemy.attack_range, 120.0)
 		enemy.leash_range = 900.0
 	enemy.defeated.connect(_on_enemy_defeated.bind(creature_id, pack_id, world_position, enemy_level, boss, current_area, counts_for_quest, raid_enemy))
 	enemies.append(enemy)
