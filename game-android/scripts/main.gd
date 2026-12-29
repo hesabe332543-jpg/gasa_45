@@ -144,7 +144,6 @@ func _process_village_raid(delta: float) -> void:
 		return
 	if _building_level("arrow_tower") <= 0 and _building_level("mage_tower") <= 0:
 		return
-		return
 	raid_timer += delta
 	var raid_interval := maxf(70.0, 108.0 - float(_building_level("walls") - 1) * 10.0)
 	if raid_timer < raid_interval:

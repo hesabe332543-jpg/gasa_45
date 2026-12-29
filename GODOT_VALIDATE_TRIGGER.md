@@ -147,3 +147,5 @@ Save safety refinement (2026-12-29): _save_game returns a success result to manu
 Compact Android resource button label (2026-12-29): use a short «موارد / إخفاء» label with a 60 px touch target to avoid clipping in the top HUD.
 
 Previous-save slot validation (2026-12-29): archive the current game before starting a fresh world; restore the previous slot from settings while archiving the currently active run; verify interrupted archive and restore operations preserve the main or backup save.
+
+Raid tick parser/runtime fix (2026-12-29): make the raid timer continue after the tower requirement passes; document the previous-journey archive and restore option in settings.
