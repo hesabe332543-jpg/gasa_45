@@ -149,3 +149,11 @@ Compact Android resource button label (2026-12-29): use a short «موارد / �
 Previous-save slot validation (2026-12-29): archive the current game before starting a fresh world; restore the previous slot from settings while archiving the currently active run; verify interrupted archive and restore operations preserve the main or backup save.
 
 Raid tick parser/runtime fix (2026-12-29): make the raid timer continue after the tower requirement passes; document the previous-journey archive and restore option in settings.
+
+Village fortification damage and repair (2026-12-29):
+- Each of five wall segments has independent persistent health; raiders prioritize the nearest surviving wall segment before towers.
+- Wall collision is disabled when a segment breaks and restored when repaired; the fortification drawing shows a matching gap.
+- Arrow and mage towers are valid raid targets with persistent health bars; destroyed towers stop firing until repaired.
+- The repair panel shows current durability and repair costs for each damaged segment or tower; each repair restores 35% durability.
+- Legacy saves with existing walls/towers but no defense-health data initialize those pieces at full durability; new worlds start with no defenses built.
+- Validate Godot 4.8 import/parse and headless main-scene startup; no APK export or physical device test.

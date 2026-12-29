@@ -2,6 +2,11 @@ extends Node2D
 
 var tower_id := "arrow_tower"
 var tower_level := 1
+var target_id := "arrow_tower"
+var max_health := 180
+var health := 180
+var is_dead := false
+signal health_changed(target_id: String, health: int, maximum_health: int)
 var attack_range := 620.0
 var attack_interval := 1.10
 var attack_damage := 11
@@ -9,27 +14,35 @@ var splash_radius := 0.0
 var attack_timer := 0.6
 var scan_timer := 0.0
 
-func configure(id: String, level: int) -> void:
+func configure(id: String, level: int, starting_health: int = -1) -> void:
 	tower_id = id
+	target_id = id
 	tower_level = clampi(level, 1, 3)
 	if tower_id == "mage_tower":
+		max_health = 155 + (tower_level - 1) * 120
 		attack_range = 580.0 + float(tower_level - 1) * 24.0
 		attack_interval = 2.05 - float(tower_level - 1) * 0.18
 		attack_damage = 19 + (tower_level - 1) * 7
 		splash_radius = 52.0 + float(tower_level - 1) * 10.0
 	else:
+		max_health = 180 + (tower_level - 1) * 130
 		attack_range = 620.0 + float(tower_level - 1) * 24.0
 		attack_interval = 1.10 - float(tower_level - 1) * 0.12
 		attack_damage = 11 + (tower_level - 1) * 4
 		splash_radius = 0.0
+	health = max_health if starting_health < 0 else clampi(starting_health, 0, max_health)
+	is_dead = health <= 0
 	queue_redraw()
-
 func _ready() -> void:
 	add_to_group("village_defense_towers")
+	add_to_group("village_defense_targets")
+	add_to_group("allied_units")
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	queue_redraw()
 
 func _process(delta: float) -> void:
+	if is_dead:
+		return
 	attack_timer = maxf(0.0, attack_timer - delta)
 	scan_timer -= delta
 	if attack_timer > 0.0 or scan_timer > 0.0:
@@ -88,7 +101,28 @@ func _fire_projectile(target: Node2D) -> void:
 			projectile.queue_free()
 	)
 
+func receive_damage(amount: int) -> void:
+	if is_dead or amount <= 0:
+		return
+	health = maxi(0, health - amount)
+	is_dead = health <= 0
+	health_changed.emit(target_id, health, max_health)
+	queue_redraw()
+
+func repair(amount: int) -> int:
+	if amount <= 0 or health >= max_health:
+		return 0
+	var previous := health
+	health = mini(max_health, health + amount)
+	is_dead = health <= 0
+	health_changed.emit(target_id, health, max_health)
+	queue_redraw()
+	return health - previous
+
 func _draw() -> void:
+	if is_dead:
+		draw_line(Vector2(-24, -38), Vector2(24, 8), Color(0.16, 0.08, 0.08), 7.0)
+		draw_line(Vector2(24, -38), Vector2(-24, 8), Color(0.16, 0.08, 0.08), 7.0)
 	var stone := Color(0.42, 0.48, 0.47) if tower_id == "mage_tower" else Color(0.48, 0.37, 0.23)
 	var trim := Color(0.76, 0.84, 0.87) if tower_id == "mage_tower" else Color(0.90, 0.70, 0.38)
 	draw_colored_polygon(PackedVector2Array([Vector2(-42, 18), Vector2(34, 18), Vector2(46, 29), Vector2(-34, 29)]), Color(0.04, 0.05, 0.04, 0.42))
@@ -111,3 +145,7 @@ func _draw() -> void:
 		draw_arc(Vector2(0, -40), 19.0 + float(tower_level) * 2.0, 0.0, TAU, 28, trim, 2.0, true)
 		for level_mark in range(tower_level):
 			draw_circle(Vector2(-18.0 + float(level_mark) * 18.0, 12), 3.0, Color(0.72, 0.64, 1.0))
+	if health < max_health:
+		var bar_width := 60.0
+		draw_rect(Rect2(-bar_width * 0.5, -88.0, bar_width, 6.0), Color(0.08, 0.08, 0.08, 0.95), true)
+		draw_rect(Rect2(-bar_width * 0.5 + 1.0, -87.0, (bar_width - 2.0) * float(health) / float(max_health), 4.0), Color(0.25, 0.82, 0.40) if not is_dead else Color(0.78, 0.20, 0.16), true)

@@ -11,7 +11,10 @@ const WORKER_SCRIPT = preload("res://scripts/village_worker.gd")
 const COMPANION_SCRIPT = preload("res://scripts/companion.gd")
 const FORTIFICATION_SCRIPT = preload("res://scripts/village_fortifications.gd")
 const DEFENSE_TOWER_SCRIPT = preload("res://scripts/defense_tower.gd")
+const DEFENSE_TARGET_SCRIPT = preload("res://scripts/village_defense_target.gd")
 const DEFENSE_BUILDING_IDS := ["arrow_tower", "mage_tower"]
+const WALL_SEGMENT_IDS := ["wall_north", "wall_west", "wall_east", "wall_south_west", "wall_south_east"]
+const DEFENSE_TARGET_IDS := ["wall_north", "wall_west", "wall_east", "wall_south_west", "wall_south_east", "arrow_tower", "mage_tower"]
 const BUILDING_IDS := ["house", "lumbermill", "quarry", "smithy", "guild", "stone_mine", "iron_mine", "warehouse", "barracks", "market", "walls", "arrow_tower", "mage_tower"]
 const BUILDING_POSITIONS := {
 	"house": Vector2(520, 310),
@@ -70,6 +73,7 @@ var armor_tier := 0
 var weapon_levels: Dictionary = {"sword": 1, "bow": 0, "spear": 0}
 var equipped_weapon := "sword"
 var village_buildings: Dictionary = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0, "arrow_tower": 0, "mage_tower": 0}
+var defense_health: Dictionary = {"wall_north": 0, "wall_west": 0, "wall_east": 0, "wall_south_west": 0, "wall_south_east": 0, "arrow_tower": 0, "mage_tower": 0}
 var workers_by_job: Dictionary = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
 var idle_workers := 0
 var production_timer := 0.0
@@ -455,6 +459,135 @@ func _paint_map(floor_layer: TileMapLayer, wall_layer: TileMapLayer, area_name: 
 		for point in [Vector2i(26, 16), Vector2i(27, 16), Vector2i(28, 16)]:
 			_set_tile(wall_layer, point.x, point.y, 704)
 
+func _defense_target_ids_for_building(building_id: String) -> Array:
+	if building_id == "walls":
+		return WALL_SEGMENT_IDS
+	if building_id in DEFENSE_BUILDING_IDS:
+		return [building_id]
+	return []
+
+func _defense_target_max_health(target_id: String) -> int:
+	var building_level := _building_level("walls") if target_id in WALL_SEGMENT_IDS else _building_level(target_id)
+	if building_level <= 0:
+		return 0
+	if target_id in WALL_SEGMENT_IDS:
+		return 210 + (building_level - 1) * 145
+	if target_id == "arrow_tower":
+		return 180 + (building_level - 1) * 130
+	if target_id == "mage_tower":
+		return 155 + (building_level - 1) * 120
+	return 0
+
+func _defense_target_name(target_id: String) -> String:
+	match target_id:
+		"wall_north": return "السور الشمالي"
+		"wall_west": return "السور الغربي"
+		"wall_east": return "السور الشرقي"
+		"wall_south_west": return "السور الجنوبي الأيسر"
+		"wall_south_east": return "السور الجنوبي الأيمن"
+		"arrow_tower": return "برج السهام"
+		"mage_tower": return "برج السحرة"
+	return "التحصين"
+
+func _defense_repair_cost(target_id: String) -> Dictionary:
+	if target_id in WALL_SEGMENT_IDS:
+		return {"wood": 6, "stone": 6, "gold": 18}
+	if target_id == "mage_tower":
+		return {"wood": 4, "stone": 5, "ore": 2, "crystals": 1, "gold": 28}
+	return {"wood": 4, "stone": 3, "gold": 16}
+
+func _find_defense_target(target_id: String) -> Node2D:
+	for candidate in get_tree().get_nodes_in_group("village_defense_targets"):
+		if is_instance_valid(candidate) and String(candidate.get("target_id")) == target_id:
+			return candidate as Node2D
+	return null
+
+func _on_defense_target_health_changed(target_id: String, current_health: int, maximum_health: int) -> void:
+	defense_health[target_id] = clampi(current_health, 0, maximum_health)
+	if target_id in WALL_SEGMENT_IDS and current_area == "village" and world_root != null and is_instance_valid(world_root):
+		if current_health > 0:
+			_add_fortification_segment_collision(target_id)
+		else:
+			var collider := world_root.get_node_or_null("FortificationCollider_" + target_id) as StaticBody2D
+			if collider != null:
+				collider.set_deferred("collision_layer", 0)
+				collider.visible = false
+		var fortifications := world_root.get_node_or_null("VillageFortifications")
+		if fortifications != null:
+			fortifications.call("set_segment_broken", target_id, current_health <= 0)
+	if current_health <= 0:
+		_show_toast("انهار جزء من التحصينات: " + _defense_target_name(target_id) + " — أصلحه من مخططات البناء")
+	if is_game_started:
+		_save_game(false)
+
+func _repair_defense_target(target_id: String) -> void:
+	if target_id not in DEFENSE_TARGET_IDS:
+		return
+	var maximum_health := _defense_target_max_health(target_id)
+	var current_health := int(defense_health.get(target_id, maximum_health))
+	if maximum_health <= 0 or current_health >= maximum_health:
+		return
+	var repair_cost := _defense_repair_cost(target_id)
+	if not _can_afford_cost(repair_cost):
+		_show_toast("المواد غير كافية لإصلاح " + _defense_target_name(target_id))
+		return
+	_pay_cost(repair_cost)
+	var repair_amount := maxi(1, int(ceil(float(maximum_health) * 0.35)))
+	var target := _find_defense_target(target_id)
+	if target != null and target.has_method("repair"):
+		target.call("repair", repair_amount)
+	else:
+		defense_health[target_id] = mini(maximum_health, current_health + repair_amount)
+		_on_defense_target_health_changed(target_id, int(defense_health[target_id]), maximum_health)
+	_save_game(false)
+	_show_toast("تم إصلاح " + _defense_target_name(target_id))
+	_show_panel("buildings")
+
+func _add_defense_repair_menu(parent: VBoxContainer) -> void:
+	var has_defenses := false
+	for target_id in DEFENSE_TARGET_IDS:
+		var maximum_health := _defense_target_max_health(target_id)
+		if maximum_health <= 0:
+			continue
+		has_defenses = true
+		var current_health := clampi(int(defense_health.get(target_id, maximum_health)), 0, maximum_health)
+		parent.add_child(_make_label("%s: %d / %d صحة" % [_defense_target_name(target_id), current_health, maximum_health], 12, Color(0.88, 0.88, 0.78)))
+		if current_health < maximum_health:
+			var repair_cost := _defense_repair_cost(target_id)
+			var repair_button := _add_ui_button(parent, "إصلاح %s — %s" % [_defense_target_name(target_id), _cost_description(repair_cost)], Callable(self, "_repair_defense_target").bind(target_id), Vector2(0, 38))
+			repair_button.disabled = not _can_afford_cost(repair_cost)
+	if has_defenses:
+		parent.add_child(_make_label("الإصلاح يعيد 35% من المتانة في كل مرة. القطعة المنهارة تحتاج إصلاحًا قبل أن تستعيد حاجزها.", 11, Color(0.79, 0.88, 0.77)))
+
+func _broken_wall_segments() -> Dictionary:
+	var broken: Dictionary = {}
+	for target_id in WALL_SEGMENT_IDS:
+		broken[target_id] = int(defense_health.get(target_id, _defense_target_max_health(target_id))) <= 0
+	return broken
+
+func _add_fortification_segment_collision(target_id: String) -> void:
+	if world_root == null or not is_instance_valid(world_root):
+		return
+	if int(defense_health.get(target_id, 0)) <= 0:
+		return
+	var body_name := "FortificationCollider_" + target_id
+	if world_root.get_node_or_null(body_name) != null:
+		var existing := world_root.get_node(body_name) as StaticBody2D
+		existing.set_deferred("collision_layer", 1)
+		existing.visible = true
+		return
+	match target_id:
+		"wall_north":
+			_add_solid_rect(Vector2(768, 145), Vector2(1260, 24), body_name)
+		"wall_west":
+			_add_solid_rect(Vector2(120, 520), Vector2(24, 740), body_name)
+		"wall_east":
+			_add_solid_rect(Vector2(1416, 520), Vector2(24, 740), body_name)
+		"wall_south_west":
+			_add_solid_rect(Vector2(390, 900), Vector2(540, 24), body_name)
+		"wall_south_east":
+			_add_solid_rect(Vector2(1146, 900), Vector2(540, 24), body_name)
+
 func _add_world_collisions(area_name: String) -> void:
 	_add_solid_rect(Vector2(MAP_WIDTH * TILE_SIZE * 0.5, 36), Vector2(MAP_WIDTH * TILE_SIZE, 64))
 	_add_solid_rect(Vector2(MAP_WIDTH * TILE_SIZE * 0.5, MAP_HEIGHT * TILE_SIZE - 36), Vector2(MAP_WIDTH * TILE_SIZE, 64))
@@ -485,8 +618,10 @@ func _add_world_collisions(area_name: String) -> void:
 		_add_solid_rect(Vector2(944, 256), Vector2(160, 128))
 		_add_solid_rect(Vector2(288, 720), Vector2(128, 96))
 
-func _add_solid_rect(center: Vector2, size: Vector2) -> void:
+func _add_solid_rect(center: Vector2, size: Vector2, body_name: String = "") -> void:
 	var body := StaticBody2D.new()
+	if body_name != "":
+		body.name = body_name
 	body.collision_layer = 1
 	body.collision_mask = 0
 	body.position = center
@@ -496,7 +631,6 @@ func _add_solid_rect(center: Vector2, size: Vector2) -> void:
 	shape.shape = rectangle
 	body.add_child(shape)
 	world_root.add_child(body)
-
 func _add_village_characters() -> void:
 	_add_village_architecture()
 
@@ -680,6 +814,10 @@ func _spawn_enemy(creature_id: String, pack_id: String, world_position: Vector2,
 	world_root.add_child(enemy)
 	enemy.position = world_position
 	enemy.configure(creature_id, pack_id, player, enemy_level, boss)
+	enemy.is_village_raider = raid_enemy
+	if raid_enemy:
+		enemy.aggro_range = maxf(enemy.aggro_range, 560.0)
+		enemy.leash_range = 900.0
 	enemy.defeated.connect(_on_enemy_defeated.bind(creature_id, pack_id, world_position, enemy_level, boss, current_area, counts_for_quest, raid_enemy))
 	enemies.append(enemy)
 
@@ -1556,7 +1694,6 @@ func _refresh_village_buildings() -> void:
 		return
 	var old_container := world_root.get_node_or_null("VillageBuildVisuals")
 	if old_container != null:
-		world_root.remove_child(old_container)
 		old_container.free()
 	var container := Node2D.new()
 	container.name = "VillageBuildVisuals"
@@ -1566,8 +1703,10 @@ func _refresh_village_buildings() -> void:
 		var position: Vector2 = BUILDING_POSITIONS[building_id]
 		var visual: Node2D
 		if building_id in DEFENSE_BUILDING_IDS and current_level > 0:
+			var tower_health := int(defense_health.get(building_id, _defense_target_max_health(building_id)))
 			visual = DEFENSE_TOWER_SCRIPT.new()
-			visual.call("configure", building_id, current_level)
+			visual.call("configure", building_id, current_level, tower_health)
+			visual.connect("health_changed", Callable(self, "_on_defense_target_health_changed"))
 		else:
 			visual = VILLAGE_BUILDING_SCRIPT.new()
 			visual.call("configure", building_id, current_level)
@@ -1589,15 +1728,36 @@ func _refresh_village_buildings() -> void:
 		container.add_child(label)
 	var old_fortifications := world_root.get_node_or_null("VillageFortifications")
 	if old_fortifications != null:
-		world_root.remove_child(old_fortifications)
 		old_fortifications.free()
+	for target_id in WALL_SEGMENT_IDS:
+		var old_target := world_root.get_node_or_null("DefenseTarget_" + target_id)
+		if old_target != null:
+			old_target.free()
 	if _building_level("walls") > 0:
 		var fortifications: Node2D = FORTIFICATION_SCRIPT.new()
 		fortifications.name = "VillageFortifications"
-		fortifications.call("configure", _building_level("walls"))
+		fortifications.call("configure", _building_level("walls"), _broken_wall_segments())
 		fortifications.z_index = 1
 		world_root.add_child(fortifications)
+		for target_id in WALL_SEGMENT_IDS:
+			var target_health := int(defense_health.get(target_id, _defense_target_max_health(target_id)))
+			var target_maximum := _defense_target_max_health(target_id)
+			var target_node: Node2D = DEFENSE_TARGET_SCRIPT.new()
+			target_node.name = "DefenseTarget_" + target_id
+			target_node.call("configure", target_id, target_maximum, target_health)
+			target_node.position = _wall_target_position(target_id)
+			target_node.connect("health_changed", Callable(self, "_on_defense_target_health_changed"))
+			target_node.z_index = 9
+			world_root.add_child(target_node)
 
+func _wall_target_position(target_id: String) -> Vector2:
+	match target_id:
+		"wall_north": return Vector2(768, 108)
+		"wall_west": return Vector2(88, 520)
+		"wall_east": return Vector2(1448, 520)
+		"wall_south_west": return Vector2(390, 930)
+		"wall_south_east": return Vector2(1146, 930)
+	return Vector2(780, 900)
 func _ensure_blacksmith_npc() -> void:
 	_ensure_service_npc("blacksmith", "Fighter2_Walk_without_shadow.png", Vector2(1140, 840), "حداد القرية")
 
@@ -1770,6 +1930,7 @@ func _add_building_menu(parent: VBoxContainer) -> void:
 		button.disabled = requirement != "" or not _can_afford_cost(cost)
 		var detail := requirement if requirement != "" else ("المواد غير كافية" if not _can_afford_cost(cost) else "متاح للبناء")
 		parent.add_child(_make_label(detail, 12, Color(0.75, 0.84, 0.75)))
+	_add_defense_repair_menu(parent)
 	_add_workforce_menu(parent)
 	parent.add_child(_make_label("سعة المخزن: %d / %d" % [_stored_resource_units(), _storage_capacity()], 13, Color(0.85, 0.89, 0.75)))
 
@@ -1778,6 +1939,10 @@ func _build_or_upgrade_building(building_id: String) -> void:
 		return
 	var previous_rank := _settlement_stage()
 	var previous_level := _building_level(building_id)
+	var defense_targets_for_building := _defense_target_ids_for_building(building_id)
+	var old_defense_maximums: Dictionary = {}
+	for target_id in defense_targets_for_building:
+		old_defense_maximums[target_id] = _defense_target_max_health(target_id)
 	var next_level := previous_level + 1
 	if next_level > 3:
 		return
@@ -1791,6 +1956,12 @@ func _build_or_upgrade_building(building_id: String) -> void:
 		return
 	_pay_cost(cost)
 	village_buildings[building_id] = next_level
+	for target_id in defense_targets_for_building:
+		var new_maximum := _defense_target_max_health(target_id)
+		if previous_level <= 0 or not defense_health.has(target_id):
+			defense_health[target_id] = new_maximum
+		else:
+			defense_health[target_id] = mini(new_maximum, int(defense_health.get(target_id, new_maximum)) + new_maximum - int(old_defense_maximums.get(target_id, new_maximum)))
 	if building_id == "house":
 		_add_house_resident(next_level)
 	if previous_level == 0 and current_area == "village":
@@ -2072,13 +2243,8 @@ func _spawn_battle_companions() -> void:
 		world_root.add_child(companion)
 
 func _add_fortification_collisions() -> void:
-	# Leave a wide southern gate so the hero can pass in and out of the village.
-	_add_solid_rect(Vector2(768, 145), Vector2(1260, 24))
-	_add_solid_rect(Vector2(120, 520), Vector2(24, 740))
-	_add_solid_rect(Vector2(1416, 520), Vector2(24, 740))
-	_add_solid_rect(Vector2(390, 900), Vector2(540, 24))
-	_add_solid_rect(Vector2(1146, 900), Vector2(540, 24))
-
+	for target_id in WALL_SEGMENT_IDS:
+		_add_fortification_segment_collision(target_id)
 func _armor_defense_for_tier(tier: int) -> int:
 	match tier:
 		1: return 1
@@ -2531,6 +2697,7 @@ func _new_game() -> void:
 	crystals = 0
 	armor_tier = 0
 	village_buildings = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0, "arrow_tower": 0, "mage_tower": 0}
+	defense_health = {"wall_north": 0, "wall_west": 0, "wall_east": 0, "wall_south_west": 0, "wall_south_east": 0, "arrow_tower": 0, "mage_tower": 0}
 	workers_by_job = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
 	idle_workers = 0
 	production_timer = 0.0
@@ -2885,6 +3052,7 @@ func _save_game(show_feedback: bool = false) -> bool:
 		"soldiers": soldiers,
 		"guild_rune_owned": guild_rune_owned,
 		"village_buildings": village_buildings.duplicate(true),
+		"defense_health": defense_health.duplicate(true),
 		"bonus_attack": bonus_attack,
 		"bonus_armor": bonus_armor,
 		"unlocked_skills": unlocked_skills,
@@ -3003,6 +3171,14 @@ func _load_game() -> void:
 	village_buildings.clear()
 	for building_id in BUILDING_IDS:
 		village_buildings[building_id] = clampi(int(saved_buildings.get(building_id, 0)), 0, 3)
+	var saved_defense_health: Dictionary = data.get("defense_health", {})
+	defense_health.clear()
+	for target_id in DEFENSE_TARGET_IDS:
+		var target_max := _defense_target_max_health(target_id)
+		if saved_defense_health.has(target_id):
+			defense_health[target_id] = clampi(int(saved_defense_health.get(target_id, 0)), 0, target_max)
+		else:
+			defense_health[target_id] = target_max
 	var saved_workers: Dictionary = data.get("workers_by_job", {})
 	workers_by_job.clear()
 	var remaining_worker_beds := _worker_population_capacity()

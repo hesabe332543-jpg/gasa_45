@@ -2,11 +2,16 @@ extends Node2D
 
 var fort_level := 0
 var tower_texture: Texture2D
+var broken_segments: Dictionary = {}
 
-func configure(level: int) -> void:
+func configure(level: int, segments_broken: Dictionary = {}) -> void:
 	fort_level = clampi(level, 0, 3)
+	broken_segments = segments_broken.duplicate(true)
 	queue_redraw()
 
+func set_segment_broken(segment_id: String, broken: bool) -> void:
+	broken_segments[segment_id] = broken
+	queue_redraw()
 func _ready() -> void:
 	var tower_path := "res://assets/world-packs/pixel-village-cc0/buildings/belltower.png"
 	if ResourceLoader.exists(tower_path):
@@ -20,11 +25,16 @@ func _draw() -> void:
 	var trim_color := Color(0.88, 0.67, 0.34) if fort_level == 1 else Color(0.76, 0.82, 0.82)
 	var wall_height := 18.0 + float(fort_level) * 3.0
 	# Outer palisade / stone ring. A wide opening remains in the southern wall.
-	_draw_horizontal_wall(138.0, 1398.0, 145.0, wall_height, wall_color, trim_color)
-	_draw_vertical_wall(120.0, 150.0, 890.0, wall_height, wall_color, trim_color)
-	_draw_vertical_wall(1416.0, 150.0, 890.0, wall_height, wall_color, trim_color)
-	_draw_horizontal_wall(120.0, 660.0, 900.0, wall_height, wall_color, trim_color)
-	_draw_horizontal_wall(876.0, 1416.0, 900.0, wall_height, wall_color, trim_color)
+	if not bool(broken_segments.get("wall_north", false)):
+		_draw_horizontal_wall(138.0, 1398.0, 145.0, wall_height, wall_color, trim_color)
+	if not bool(broken_segments.get("wall_west", false)):
+		_draw_vertical_wall(120.0, 150.0, 890.0, wall_height, wall_color, trim_color)
+	if not bool(broken_segments.get("wall_east", false)):
+		_draw_vertical_wall(1416.0, 150.0, 890.0, wall_height, wall_color, trim_color)
+	if not bool(broken_segments.get("wall_south_west", false)):
+		_draw_horizontal_wall(120.0, 660.0, 900.0, wall_height, wall_color, trim_color)
+	if not bool(broken_segments.get("wall_south_east", false)):
+		_draw_horizontal_wall(876.0, 1416.0, 900.0, wall_height, wall_color, trim_color)
 	# Gate leaves and a path marker.
 	draw_rect(Rect2(700, 880, 34, 40), wall_color.lightened(0.12), true)
 	draw_rect(Rect2(800, 880, 34, 40), wall_color.lightened(0.12), true)

@@ -9,6 +9,7 @@ var creature_id := "goblin"
 var pack_id := "voxel-dungeon"
 var target: Node2D
 var attack_target: Node2D
+var is_village_raider := false
 var max_health := 42
 var health := 42
 var move_speed := 54.0
@@ -657,6 +658,22 @@ func _launch_creature_bolt(victim: Node2D) -> void:
 	)
 
 func _retarget_ally() -> void:
+	if is_village_raider:
+		var nearest_defense: Node2D = null
+		var nearest_defense_distance := INF
+		for defense in get_tree().get_nodes_in_group("village_defense_targets"):
+			if not is_instance_valid(defense) or not defense is Node2D:
+				continue
+			if bool(defense.get("is_dead")) or not defense.has_method("receive_damage"):
+				continue
+			var defense_distance := global_position.distance_to(defense.global_position)
+			if defense_distance < nearest_defense_distance:
+				nearest_defense_distance = defense_distance
+				nearest_defense = defense as Node2D
+		if nearest_defense != null:
+			target = nearest_defense
+			return
+
 	var best_candidate: Node2D = null
 	var best_score := INF
 	var current_distance := INF
@@ -686,7 +703,6 @@ func _retarget_ally() -> void:
 		target = best_candidate
 	elif best_candidate != target and best_score + 28.0 < current_distance:
 		target = best_candidate
-
 func _distance_to_segment(point: Vector2, segment_start: Vector2, segment_end: Vector2) -> float:
 	var segment := segment_end - segment_start
 	var length_squared := segment.length_squared()
