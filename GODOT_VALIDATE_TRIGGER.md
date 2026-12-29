@@ -119,3 +119,11 @@ Final UI consistency checks:
 
 
 Documentation consistency check: README must state that a new game starts with no built house; old saves remain intact and the player builds the first house from collected materials.
+
+
+Worker housing validation (latest update):
+- Worker recruitment requires at least one built house.
+- Each house level grants capacity for three workers; each work building supports up to two workers per level.
+- Workforce UI displays total employed workers versus housing capacity and disables recruitment when either limit is reached.
+- Load older saves by clamping assigned workers to both housing capacity and each mine or workshop capacity.
+- Confirm worker production continues every 30 seconds, respects warehouse storage capacity, and persists resources and worker assignments.
