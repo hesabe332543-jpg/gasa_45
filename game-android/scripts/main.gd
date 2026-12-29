@@ -1768,7 +1768,7 @@ func _add_workforce_menu(parent: VBoxContainer) -> void:
 		if building_level <= 0:
 			parent.add_child(_make_label("ابنِ هذا المرفق أولًا لفتح وظائفه.", 11, Color(0.75, 0.82, 0.73)))
 		elif total_workers >= population_capacity:
-			parent.add_child(_make_label("لا توجد مساكن شاغرة؛ طوّر البيت أو ابنِ مساكن إضافية لاحقًا.", 11, Color(0.92, 0.72, 0.58)))
+			parent.add_child(_make_label("لا توجد مساكن شاغرة؛ طوّر البيت لزيادة سعة العمال.", 11, Color(0.92, 0.72, 0.58)))
 
 func _hire_worker(job_id: String) -> void:
 	if job_id not in WORKER_JOBS:
