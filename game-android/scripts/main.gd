@@ -1815,7 +1815,7 @@ func _npc_dialogue(npc_id: String) -> String:
 		"herbalist": return "أحتاج أربعة أعشاب طبية من أطراف الغابة لأجهز علاجاً للسكان."
 		"adventurer": return "عدت من الزنزانة. أحضر لي خمسة خامات من مناجم الغابة وسأكافئك."
 		"builder": return "نقدر أن نبني القرية ونطوّرها. اجمع الخشب والحجر وخام الحديد، واختر المخطط الذي تريد بناءه."
-		"blacksmith": return "أصنع دروعاً جلدية وحديدية وبلورية. كلما طورت الحدادة فتحت دروعاً أقوى."
+		"blacksmith": return "أصنع السيوف والأقواس والرماح والدروع. أستطيع تطوير كل سلاح حتى ثلاثة مستويات وصناعة حزم السهام لك."
 	return "مرحباً بك في قرية الوادي."
 
 func _npc_action_button(parent: VBoxContainer, title: String, callback: Callable) -> void:

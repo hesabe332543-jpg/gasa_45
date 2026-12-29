@@ -49,3 +49,5 @@ Barracks soldier tactics:
 - Verify casualty persistence and replacement recruitment still work after a soldier falls.
 
 - Bow ammunition: craft bundles of 12 arrows for 5 wood + 3 stone; bow shots consume one arrow; arrow count persists with the save.
+
+- Blacksmith dialogue and inventory display arrow ammunition count; crafting arrows is available without re-equipping the bow.
