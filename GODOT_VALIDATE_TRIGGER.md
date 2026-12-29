@@ -139,3 +139,5 @@ Latest validation scope (2026-12-29): arrow and mage tower scripts, automated vi
 Follow-up parser correction (2026-12-29): include defense towers in the canonical building ID array and fresh-game dictionary; define the village raid tick called by the main process; keep raiders inside the south gate lane.
 
 Follow-up UI bindings (2026-12-29): define quick-resource toggle and explicit manual-save feedback callbacks referenced by the HUD.
+
+Android UI and defense follow-up (2026-12-29): two-row responsive HUD for narrow screens; hide resource drawer when a modal opens; save on Android focus loss and immediately after continuing or completing an area transition; raids require a built wall and at least one automatic defense tower; keep routine resources out of transient notifications.

@@ -135,12 +135,15 @@ func _ready() -> void:
 	_show_panel("home")
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if is_game_started:
 			_save_game(false)
 
 func _process_village_raid(delta: float) -> void:
 	if current_area != "village" or modal_root != null or _building_level("walls") <= 0:
+		return
+	if _building_level("arrow_tower") <= 0 and _building_level("mage_tower") <= 0:
+		return
 		return
 	raid_timer += delta
 	var raid_interval := maxf(70.0, 108.0 - float(_building_level("walls") - 1) * 10.0)
@@ -363,6 +366,8 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 	world_root.process_mode = Node.PROCESS_MODE_INHERIT
 	_process_pending_respawns()
 	_update_hud()
+	if is_game_started:
+		_save_game(false)
 
 func _make_tile_set(pack_name: String) -> TileSet:
 	var tile_set := TileSet.new()
@@ -1097,66 +1102,77 @@ func _build_user_interface() -> void:
 
 	var top := PanelContainer.new()
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 12
-	top.offset_top = 10
-	top.offset_right = -12
-	top.offset_bottom = 68
-	top.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.11, 0.10, 0.90), Color(0.55, 0.67, 0.48, 0.75)))
+	top.offset_left = 8
+	top.offset_top = 8
+	top.offset_right = -8
+	top.offset_bottom = 98
+	top.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.11, 0.10, 0.92), Color(0.55, 0.67, 0.48, 0.72)))
 	hud_root.add_child(top)
+	var top_content := VBoxContainer.new()
+	top_content.add_theme_constant_override("separation", 2)
+	top.add_child(top_content)
 
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	top.add_child(row)
-	level_label = _make_label("المستوى 1", 16, Color(1.0, 0.86, 0.57))
-	row.add_child(level_label)
-	hp_label = _make_label("❤️ 150/150", 15, Color(1.0, 0.78, 0.72))
-	row.add_child(hp_label)
-	mana_label = _make_label("✦ 60/60", 15, Color(0.66, 0.82, 1.0))
-	row.add_child(mana_label)
-	gold_label = _make_label("◈ 0", 15, Color(1.0, 0.86, 0.46))
-	row.add_child(gold_label)
-	quest_label = _make_label("مهمة الغابة", 13, Color(0.84, 0.93, 0.79))
+	var status_row := HBoxContainer.new()
+	status_row.add_theme_constant_override("separation", 5)
+	top_content.add_child(status_row)
+	level_label = _make_label("م1", 11, Color(1.0, 0.86, 0.57))
+	status_row.add_child(level_label)
+	hp_label = _make_label("❤ 150/150", 11, Color(1.0, 0.78, 0.72))
+	status_row.add_child(hp_label)
+	mana_label = _make_label("✦ 60/60", 11, Color(0.66, 0.82, 1.0))
+	status_row.add_child(mana_label)
+	gold_label = _make_label("◈ 0", 11, Color(1.0, 0.86, 0.46))
+	status_row.add_child(gold_label)
+	resource_button = _add_ui_button(status_row, "موارد ▾", Callable(self, "_toggle_resource_panel"), Vector2(54, 32))
+	_add_ui_button(status_row, "Ⅱ", Callable(self, "_show_settings"), Vector2(34, 32))
+
+	var action_row := HBoxContainer.new()
+	action_row.add_theme_constant_override("separation", 5)
+	top_content.add_child(action_row)
+	_add_ui_button(action_row, "المتجر", Callable(self, "_show_shop"), Vector2(58, 32))
+	_add_ui_button(action_row, "مهارات", Callable(self, "_show_skills"), Vector2(58, 32))
+	_add_ui_button(action_row, "الحقيبة", Callable(self, "_show_inventory"), Vector2(54, 32))
+	quest_label = _make_label("مهمة الغابة", 11, Color(0.84, 0.93, 0.79))
 	quest_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(quest_label)
-	resource_button = _add_ui_button(row, "موارد", Callable(self, "_toggle_resource_panel"), Vector2(56, 42))
-	_add_ui_button(row, "المتجر", Callable(self, "_show_shop"), Vector2(76, 42))
-	_add_ui_button(row, "المهارات", Callable(self, "_show_skills"), Vector2(76, 42))
-	_add_ui_button(row, "الحقيبة", Callable(self, "_show_inventory"), Vector2(70, 42))
-	_add_ui_button(row, "Ⅱ", Callable(self, "_show_settings"), Vector2(42, 42))
+	quest_label.clip_text = true
+	action_row.add_child(quest_label)
 
 	resource_panel = PanelContainer.new()
 	resource_panel.name = "QuickResources"
 	resource_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	resource_panel.offset_left = -226
-	resource_panel.offset_top = 74
-	resource_panel.offset_right = -12
-	resource_panel.offset_bottom = 266
-	resource_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.12, 0.10, 0.96), Color(0.65, 0.76, 0.53, 0.92)))
+	resource_panel.offset_left = -218
+	resource_panel.offset_top = 104
+	resource_panel.offset_right = -8
+	resource_panel.offset_bottom = 284
+	resource_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.12, 0.10, 0.97), Color(0.65, 0.76, 0.53, 0.92)))
 	resource_panel.visible = false
+	resource_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud_root.add_child(resource_panel)
 	var resource_body := VBoxContainer.new()
 	resource_body.add_theme_constant_override("separation", 4)
 	resource_panel.add_child(resource_body)
 	var resource_header := HBoxContainer.new()
 	resource_body.add_child(resource_header)
-	resource_header.add_child(_make_label("مواردك", 15, Color(1.0, 0.86, 0.52)))
-	_add_ui_button(resource_header, "×", Callable(self, "_toggle_resource_panel"), Vector2(34, 30))
-	resource_summary_label = _make_label("خشب 0 | حجر 0\nحديد 0 | أعشاب 0\nبلورات 0 | سهام 0", 13, Color(0.91, 0.92, 0.82))
+	var resource_title := _make_label("مواردك", 14, Color(1.0, 0.86, 0.52))
+	resource_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resource_header.add_child(resource_title)
+	_add_ui_button(resource_header, "×", Callable(self, "_toggle_resource_panel"), Vector2(30, 28))
+	resource_summary_label = _make_label("خشب 0 | حجر 0\nحديد 0 | أعشاب 0\nبلورات 0 | سهام 0", 12, Color(0.91, 0.92, 0.82))
 	resource_body.add_child(resource_summary_label)
-	resource_capacity_label = _make_label("المخزن 0 / 120", 12, Color(0.77, 0.88, 0.76))
+	resource_capacity_label = _make_label("المخزن 0 / 120", 11, Color(0.77, 0.88, 0.76))
 	resource_body.add_child(resource_capacity_label)
 
 	toast_panel = PanelContainer.new()
 	toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	toast_panel.offset_left = -190
-	toast_panel.offset_top = 74
-	toast_panel.offset_right = 190
-	toast_panel.offset_bottom = 112
-	toast_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.14, 0.11, 0.94), Color(0.76, 0.67, 0.42, 0.88)))
+	toast_panel.offset_left = -160
+	toast_panel.offset_top = 104
+	toast_panel.offset_right = 160
+	toast_panel.offset_bottom = 146
+	toast_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.14, 0.11, 0.95), Color(0.76, 0.67, 0.42, 0.88)))
 	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_panel.visible = false
 	hud_root.add_child(toast_panel)
-	toast_label = _make_label("", 13, Color(1.0, 0.92, 0.73))
+	toast_label = _make_label("", 12, Color(1.0, 0.92, 0.73))
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1275,9 +1291,12 @@ func _toggle_resource_panel() -> void:
 		return
 	if modal_root != null:
 		resource_panel.visible = false
+		if resource_button != null:
+			resource_button.text = "موارد ▾"
 		return
 	resource_panel.visible = not resource_panel.visible
-
+	if resource_button != null:
+		resource_button.text = "موارد ▲" if resource_panel.visible else "موارد ▾"
 func _save_game_with_feedback() -> void:
 	_save_game(false)
 	_show_toast("تم حفظ تقدمك بنجاح")
@@ -1285,6 +1304,8 @@ func _save_game_with_feedback() -> void:
 func _show_panel(kind: String) -> void:
 	if resource_panel != null:
 		resource_panel.visible = false
+	if resource_button != null:
+		resource_button.text = "موارد ▾"
 	if modal_root != null and is_instance_valid(modal_root):
 		modal_root.queue_free()
 	modal_root = Control.new()
@@ -2447,6 +2468,7 @@ func _continue_game() -> void:
 	_build_area(current_area, true)
 	_close_panel()
 	is_game_started = true
+	_save_game(false)
 
 func _enter_portal() -> void:
 	if current_area == "forest":
@@ -2716,7 +2738,7 @@ func _update_hud() -> void:
 	hp_label.text = "❤️ %d/%d" % [player.health, player.max_health]
 	mana_label.text = "✦ %d/%d" % [player.mana, player.max_mana]
 	gold_label.text = "◈ %d" % gold
-	level_label.text = "المستوى %d  •  XP %d" % [level, experience]
+	level_label.text = "م%d" % level
 	if resource_summary_label != null:
 		resource_summary_label.text = "خشب %d | حجر %d\nحديد %d | أعشاب %d\nبلورات %d | سهام %d" % [wood, stone, ore, herbs, crystals, arrows]
 	if resource_capacity_label != null:
