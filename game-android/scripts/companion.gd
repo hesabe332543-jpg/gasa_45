@@ -110,19 +110,21 @@ func _incoming_danger_direction() -> Vector2:
 		var danger_center: Variant = candidate.get("special_attack_position")
 		if not danger_center is Vector2:
 			continue
+		var danger_position: Vector2 = danger_center
 		var radius := float(candidate.get("special_attack_radius"))
 		var danger_distance := 0.0
 		if kind == "stag_charge":
 			var start_point: Variant = candidate.get("special_attack_origin")
 			if start_point is Vector2:
-				danger_distance = _distance_to_segment(global_position, start_point, danger_center)
+				var start_position: Vector2 = start_point
+				danger_distance = _distance_to_segment(global_position, start_position, danger_position)
 			else:
-				danger_distance = global_position.distance_to(danger_center)
+				danger_distance = global_position.distance_to(danger_position)
 		else:
-			danger_distance = global_position.distance_to(danger_center)
+			danger_distance = global_position.distance_to(danger_position)
 		var danger_width := 18.0 if kind == "stag_charge" else radius + 12.0
 		if danger_distance <= danger_width:
-			var away := global_position - danger_center
+			var away: Vector2 = global_position - danger_position
 			if away.length_squared() <= 0.001:
 				away = global_position - candidate.global_position
 			if away.length_squared() <= 0.001:

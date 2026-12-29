@@ -47,3 +47,5 @@ Barracks soldier tactics:
 - Soldiers prioritize enemies that threaten the leader and can focus bosses at higher barracks levels.
 - Companions step out of marked boss area attacks and stag charge lanes before the impact.
 - Verify casualty persistence and replacement recruitment still work after a soldier falls.
+
+- Bow ammunition: craft bundles of 12 arrows for 5 wood + 3 stone; bow shots consume one arrow; arrow count persists with the save.
