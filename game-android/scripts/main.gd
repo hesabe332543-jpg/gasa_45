@@ -1742,8 +1742,21 @@ func _worker_job_label(job_id: String) -> String:
 		"iron_mine": return "منجم الحديد"
 	return "موقع العمل"
 
+func _worker_count_total() -> int:
+	var total := 0
+	for job_id in WORKER_JOBS:
+		total += maxi(0, int(workers_by_job.get(job_id, 0)))
+	return total
+
+func _worker_population_capacity() -> int:
+	# Each house level provides beds and basic living space for three workers.
+	return _building_level("house") * 3
+
 func _add_workforce_menu(parent: VBoxContainer) -> void:
-	parent.add_child(_make_label("توظيف العمال — كل عامل يجمع موارد تلقائيًا كل 30 ثانية أثناء اللعب.", 14, Color(0.94, 0.85, 0.66)))
+	var total_workers := _worker_count_total()
+	var population_capacity := _worker_population_capacity()
+	parent.add_child(_make_label("العمال: %d / %d من سعة المساكن" % [total_workers, population_capacity], 15, Color(1.0, 0.86, 0.52)))
+	parent.add_child(_make_label("كل عامل يجمع موارد تلقائيًا كل 30 ثانية أثناء اللعب. طوّر البيت لزيادة عدد العمال الممكن توظيفهم.", 13, Color(0.94, 0.85, 0.66)))
 	for job_id in WORKER_JOBS:
 		var building_level := _building_level(job_id)
 		var count := int(workers_by_job.get(job_id, 0))
@@ -1751,15 +1764,25 @@ func _add_workforce_menu(parent: VBoxContainer) -> void:
 		var price := 45 + count * 18
 		parent.add_child(_make_label("%s: %d / %d عامل" % [_worker_job_label(job_id), count, capacity], 13, Color(0.81, 0.90, 0.78)))
 		var button := _add_ui_button(parent, "توظيف عامل — %d ذهب و2 خشب" % price, Callable(self, "_hire_worker").bind(job_id), Vector2(0, 40))
-		button.disabled = building_level <= 0 or count >= capacity or not _can_afford_cost({"gold": price, "wood": 2})
+		button.disabled = building_level <= 0 or count >= capacity or total_workers >= population_capacity or not _can_afford_cost({"gold": price, "wood": 2})
+		if building_level <= 0:
+			parent.add_child(_make_label("ابنِ هذا المرفق أولًا لفتح وظائفه.", 11, Color(0.75, 0.82, 0.73)))
+		elif total_workers >= population_capacity:
+			parent.add_child(_make_label("لا توجد مساكن شاغرة؛ طوّر البيت أو ابنِ مساكن إضافية لاحقًا.", 11, Color(0.92, 0.72, 0.58)))
 
 func _hire_worker(job_id: String) -> void:
 	if job_id not in WORKER_JOBS:
 		return
 	var building_level := _building_level(job_id)
 	var count := int(workers_by_job.get(job_id, 0))
+	if _building_level("house") <= 0:
+		_show_toast("ابنِ بيتًا أولًا حتى تتوفر مساكن للعمال")
+		return
+	if _worker_count_total() >= _worker_population_capacity():
+		_show_toast("اكتملت سعة المساكن؛ طوّر البيت لاستيعاب عمال جدد")
+		return
 	if building_level <= 0 or count >= building_level * 2:
-		_show_toast("طوّر المبنى أولًا لتوفير مكان للعامل")
+		_show_toast("طوّر مبنى العمل أولًا لتوفير مكان للعامل")
 		return
 	var cost := {"gold": 45 + count * 18, "wood": 2}
 	if not _can_afford_cost(cost):
@@ -2639,8 +2662,12 @@ func _load_game() -> void:
 		village_buildings[building_id] = clampi(int(saved_buildings.get(building_id, 0)), 0, 3)
 	var saved_workers: Dictionary = data.get("workers_by_job", {})
 	workers_by_job.clear()
+	var remaining_worker_beds := _worker_population_capacity()
 	for job_id in WORKER_JOBS:
-		workers_by_job[job_id] = clampi(int(saved_workers.get(job_id, 0)), 0, 6)
+		var mine_capacity := _building_level(job_id) * 2
+		var accepted_workers := mini(int(saved_workers.get(job_id, 0)), mini(mine_capacity, remaining_worker_beds))
+		workers_by_job[job_id] = maxi(0, accepted_workers)
+		remaining_worker_beds = maxi(0, remaining_worker_beds - workers_by_job[job_id])
 	production_timer = clampf(float(data.get("production_timer", 0.0)), 0.0, PRODUCTION_INTERVAL)
 	soldiers = clampi(int(data.get("soldiers", 0)), 0, 6)
 	guild_rune_owned = bool(data.get("guild_rune_owned", false))
