@@ -145,3 +145,5 @@ Android UI and defense follow-up (2026-12-29): two-row responsive HUD for narrow
 Save safety refinement (2026-12-29): _save_game returns a success result to manual-save UI; known-good backup is preserved if primary save is missing or corrupt; a corrupt primary file is never promoted over a valid backup. Defense tower locations moved clear of the building rows.
 
 Compact Android resource button label (2026-12-29): use a short «موارد / إخفاء» label with a 60 px touch target to avoid clipping in the top HUD.
+
+Previous-save slot validation (2026-12-29): archive the current game before starting a fresh world; restore the previous slot from settings while archiving the currently active run; verify interrupted archive and restore operations preserve the main or backup save.

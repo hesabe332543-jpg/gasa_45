@@ -1429,6 +1429,8 @@ func _show_panel(kind: String) -> void:
 			_add_ui_button(body, "معلومات البطل", Callable(self, "_show_characters"), Vector2(0, 38))
 		"settings":
 			_add_ui_button(body, "حفظ التقدم الآن", Callable(self, "_save_game_with_feedback"), Vector2(0, 46))
+			var previous_save_button := _add_ui_button(body, "استعادة آخر رحلة محفوظة", Callable(self, "_restore_previous_save"), Vector2(0, 42))
+			previous_save_button.disabled = _read_save_dictionary("user://savegame_previous.json").is_empty()
 			_add_ui_button(body, "الصوت: " + ("مفعّل" if sound_enabled else "مغلق"), Callable(self, "_toggle_sound"), Vector2(0, 42))
 			_add_ui_button(body, "المهام", Callable(self, "_show_quest"), Vector2(0, 42))
 			_add_ui_button(body, "العودة إلى القائمة الرئيسية", Callable(self, "_show_home"), Vector2(0, 42))
@@ -2415,7 +2417,106 @@ func _revive_at_village() -> void:
 	is_game_started = true
 	_save_game()
 
+func _write_save_dictionary_temp(path: String, data: Dictionary) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(data))
+	file.flush()
+	var write_error := file.get_error()
+	file.close()
+	return write_error == OK
+
+func _archive_current_save() -> bool:
+	var data: Dictionary = _read_save_dictionary("user://savegame.json")
+	if data.is_empty():
+		data = _read_save_dictionary("user://savegame.bak")
+	if data.is_empty():
+		return true
+	var temp_path := "user://savegame_previous.tmp"
+	var archive_path := "user://savegame_previous.json"
+	var archive_backup := "user://savegame_previous.bak"
+	if not _write_save_dictionary_temp(temp_path, data):
+		return false
+	var archive_absolute := ProjectSettings.globalize_path(archive_path)
+	var backup_absolute := ProjectSettings.globalize_path(archive_backup)
+	var temp_absolute := ProjectSettings.globalize_path(temp_path)
+	if FileAccess.file_exists(archive_backup):
+		var remove_backup_error := DirAccess.remove_absolute(backup_absolute)
+		if remove_backup_error != OK:
+			return false
+	if FileAccess.file_exists(archive_path):
+		var move_archive_error := DirAccess.rename_absolute(archive_absolute, backup_absolute)
+		if move_archive_error != OK:
+			return false
+	var archive_error := DirAccess.rename_absolute(temp_absolute, archive_absolute)
+	if archive_error != OK:
+		if FileAccess.file_exists(archive_backup):
+			DirAccess.rename_absolute(backup_absolute, archive_absolute)
+		return false
+	if FileAccess.file_exists(archive_backup):
+		DirAccess.remove_absolute(backup_absolute)
+	return true
+
+func _restore_previous_save() -> void:
+	var previous_data: Dictionary = _read_save_dictionary("user://savegame_previous.json")
+	if previous_data.is_empty():
+		_show_toast("لا توجد رحلة سابقة صالحة للاستعادة")
+		return
+	if is_game_started and has_save and not _save_game(false):
+		_show_toast("تعذر حفظ الرحلة الحالية قبل الاستعادة")
+		return
+	var current_data: Dictionary = _read_save_dictionary("user://savegame.json")
+	if current_data.is_empty():
+		current_data = _read_save_dictionary("user://savegame.bak")
+	var restore_temp := "user://savegame.restore.tmp"
+	var current_temp := "user://savegame_previous.tmp"
+	if not _write_save_dictionary_temp(restore_temp, previous_data):
+		_show_toast("تعذر تجهيز ملف الاستعادة")
+		return
+	if not current_data.is_empty() and not _write_save_dictionary_temp(current_temp, current_data):
+		_show_toast("تعذر حماية الرحلة الحالية قبل الاستعادة")
+		return
+	var save_absolute := ProjectSettings.globalize_path("user://savegame.json")
+	var backup_absolute := ProjectSettings.globalize_path("user://savegame.bak")
+	var restore_absolute := ProjectSettings.globalize_path(restore_temp)
+	if FileAccess.file_exists("user://savegame.json"):
+		if FileAccess.file_exists("user://savegame.bak"):
+			var remove_backup_error := DirAccess.remove_absolute(backup_absolute)
+			if remove_backup_error != OK:
+				_show_toast("تعذر تهيئة نسخة الحفظ الاحتياطية")
+				return
+		var backup_error := DirAccess.rename_absolute(save_absolute, backup_absolute)
+		if backup_error != OK:
+			_show_toast("تعذر حماية الحفظ الحالي")
+			return
+	var restore_error := DirAccess.rename_absolute(restore_absolute, save_absolute)
+	if restore_error != OK:
+		if FileAccess.file_exists("user://savegame.bak"):
+			DirAccess.rename_absolute(backup_absolute, save_absolute)
+		_show_toast("فشلت الاستعادة؛ بقي الحفظ السابق محفوظًا")
+		return
+	if not current_data.is_empty():
+		var archive_path := "user://savegame_previous.json"
+		var archive_absolute := ProjectSettings.globalize_path(archive_path)
+		var current_absolute := ProjectSettings.globalize_path(current_temp)
+		if FileAccess.file_exists(archive_path):
+			DirAccess.remove_absolute(archive_absolute)
+		DirAccess.rename_absolute(current_absolute, archive_absolute)
+	_load_game()
+	_build_area(current_area, true)
+	is_game_started = true
+	_close_panel()
+	_update_hud()
+	_show_toast("تمت استعادة الرحلة السابقة؛ وحُفظت الرحلة التي كنت تلعبها")
+
 func _new_game() -> void:
+	if is_game_started and has_save and not _save_game(false):
+		_show_toast("تعذر حفظ الرحلة الحالية؛ لم يبدأ عالم جديد")
+		return
+	if has_save and not _archive_current_save():
+		_show_toast("تعذر حفظ نسخة الرحلة السابقة؛ أُوقف البدء من الصفر لحمايتها")
+		return
 	is_game_started = false
 	gold = 0
 	level = 1
