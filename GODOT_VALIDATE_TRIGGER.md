@@ -141,3 +141,5 @@ Follow-up parser correction (2026-12-29): include defense towers in the canonica
 Follow-up UI bindings (2026-12-29): define quick-resource toggle and explicit manual-save feedback callbacks referenced by the HUD.
 
 Android UI and defense follow-up (2026-12-29): two-row responsive HUD for narrow screens; hide resource drawer when a modal opens; save on Android focus loss and immediately after continuing or completing an area transition; raids require a built wall and at least one automatic defense tower; keep routine resources out of transient notifications.
+
+Save safety refinement (2026-12-29): _save_game returns a success result to manual-save UI; known-good backup is preserved if primary save is missing or corrupt; a corrupt primary file is never promoted over a valid backup. Defense tower locations moved clear of the building rows.

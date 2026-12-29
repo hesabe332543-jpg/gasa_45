@@ -25,8 +25,8 @@ const BUILDING_POSITIONS := {
 	"barracks": Vector2(900, 560),
 	"market": Vector2(1120, 560),
 	"walls": Vector2(1340, 560),
-	"arrow_tower": Vector2(250, 620),
-	"mage_tower": Vector2(1280, 620)
+	"arrow_tower": Vector2(260, 740),
+	"mage_tower": Vector2(1240, 740)
 }
 const WORKER_JOBS := ["lumbermill", "quarry", "stone_mine", "iron_mine"]
 const PRODUCTION_INTERVAL := 30.0
@@ -1298,9 +1298,10 @@ func _toggle_resource_panel() -> void:
 	if resource_button != null:
 		resource_button.text = "موارد ▲" if resource_panel.visible else "موارد ▾"
 func _save_game_with_feedback() -> void:
-	_save_game(false)
-	_show_toast("تم حفظ تقدمك بنجاح")
-
+	if _save_game(false):
+		_show_toast("تم حفظ تقدمك بنجاح")
+	else:
+		_show_toast("لم يكتمل الحفظ؛ راجع المساحة المتاحة")
 func _show_panel(kind: String) -> void:
 	if resource_panel != null:
 		resource_panel.visible = false
@@ -2752,7 +2753,7 @@ func _update_hud() -> void:
 	if dash_button != null:
 		dash_button.disabled = not unlocked_skills.has("dash")
 		dash_button.text = "اندفاع" if dash_cooldown <= 0.0 else "اندفاع %.1f" % dash_cooldown
-func _save_game(show_feedback: bool = false) -> void:
+func _save_game(show_feedback: bool = false) -> bool:
 	var player_position := Vector2(780, 790)
 	var hp := 150
 	var mana := 60
@@ -2810,7 +2811,7 @@ func _save_game(show_feedback: bool = false) -> void:
 	if temp_file == null:
 		if show_feedback:
 			_show_toast("تعذر فتح ملف الحفظ")
-		return
+		return false
 	temp_file.store_string(JSON.stringify(data))
 	temp_file.flush()
 	var write_error := temp_file.get_error()
@@ -2818,30 +2819,43 @@ func _save_game(show_feedback: bool = false) -> void:
 	if write_error != OK:
 		if show_feedback:
 			_show_toast("تعذر كتابة ملف الحفظ")
-		return
+		return false
 	var save_absolute := ProjectSettings.globalize_path(save_path)
 	var temp_absolute := ProjectSettings.globalize_path(temp_path)
 	var backup_absolute := ProjectSettings.globalize_path(backup_path)
-	if FileAccess.file_exists(backup_path):
-		DirAccess.remove_absolute(backup_absolute)
-	if FileAccess.file_exists(save_path):
+	var primary_exists := FileAccess.file_exists(save_path)
+	var primary_is_valid := not _read_save_dictionary(save_path).is_empty() if primary_exists else false
+	if primary_exists and primary_is_valid:
+		if FileAccess.file_exists(backup_path):
+			var remove_backup_error := DirAccess.remove_absolute(backup_absolute)
+			if remove_backup_error != OK:
+				if show_feedback:
+					_show_toast("تعذر تجهيز النسخة الاحتياطية؛ الحفظ السابق لم يتغير")
+				return false
 		var backup_error := DirAccess.rename_absolute(save_absolute, backup_absolute)
 		if backup_error != OK:
 			if show_feedback:
 				_show_toast("تعذر إنشاء نسخة احتياطية للحفظ")
-			return
+			return false
+	elif primary_exists:
+		# Keep the previous known-good backup when the primary file is corrupt.
+		var remove_corrupt_error := DirAccess.remove_absolute(save_absolute)
+		if remove_corrupt_error != OK:
+			if show_feedback:
+				_show_toast("تعذر استبدال ملف الحفظ التالف")
+			return false
 	var save_error := DirAccess.rename_absolute(temp_absolute, save_absolute)
 	if save_error != OK:
-		if FileAccess.file_exists(backup_path):
+		if primary_is_valid and FileAccess.file_exists(backup_path):
 			DirAccess.rename_absolute(backup_absolute, save_absolute)
 		if show_feedback:
 			_show_toast("لم يكتمل حفظ التقدم؛ النسخة السابقة محفوظة")
-		return
+		return false
 	has_save = true
 	if show_feedback:
 		_show_toast("تم حفظ تقدمك بنجاح")
 	_update_hud()
-
+	return true
 func _read_save_dictionary(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
