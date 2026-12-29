@@ -30,3 +30,5 @@ Combat AI and companion survivability:
 - Slimes, treants and stags receive distinct telegraphed special attacks.
 - Boss health thresholds activate three escalating phases; boss special attacks are more frequent and stronger at later phases.
 - Verify that projectiles can be dodged, melee attacks hit the selected target, and area attacks can damage nearby allies without damaging enemies.
+
+- Reacquire another valid ally target immediately when the previous target dies or leaves the scene.
