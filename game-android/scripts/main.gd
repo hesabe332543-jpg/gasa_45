@@ -12,7 +12,7 @@ const COMPANION_SCRIPT = preload("res://scripts/companion.gd")
 const FORTIFICATION_SCRIPT = preload("res://scripts/village_fortifications.gd")
 const DEFENSE_TOWER_SCRIPT = preload("res://scripts/defense_tower.gd")
 const DEFENSE_BUILDING_IDS := ["arrow_tower", "mage_tower"]
-const BUILDING_IDS := ["house", "lumbermill", "quarry", "smithy", "guild", "stone_mine", "iron_mine", "warehouse", "barracks", "market", "walls"]
+const BUILDING_IDS := ["house", "lumbermill", "quarry", "smithy", "guild", "stone_mine", "iron_mine", "warehouse", "barracks", "market", "walls", "arrow_tower", "mage_tower"]
 const BUILDING_POSITIONS := {
 	"house": Vector2(520, 310),
 	"lumbermill": Vector2(740, 310),
@@ -138,6 +138,23 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if is_game_started:
 			_save_game(false)
+
+func _process_village_raid(delta: float) -> void:
+	if current_area != "village" or modal_root != null or _building_level("walls") <= 0:
+		return
+	raid_timer += delta
+	var raid_interval := maxf(70.0, 108.0 - float(_building_level("walls") - 1) * 10.0)
+	if raid_timer < raid_interval:
+		return
+	raid_timer = 0.0
+	raid_wave += 1
+	var enemy_level := 1 + mini(2, _settlement_stage())
+	var raid_count := 1 + mini(2, _building_level("walls"))
+	var spawn_points := [Vector2(700, 930), Vector2(780, 930), Vector2(860, 930)]
+	var creature_ids := ["moss_slime", "canopy_spider", "grove_stag"]
+	for index in range(raid_count):
+		_spawn_enemy(creature_ids[index], "voxel-forest-ruins", spawn_points[index], enemy_level, false, false, true)
+	_show_toast("هجوم وحوش على القرية! الأبراج والحراس يدافعون عنها")
 
 func _process(delta: float) -> void:
 	fireball_cooldown = maxf(0.0, fireball_cooldown - delta)
@@ -2379,7 +2396,7 @@ func _new_game() -> void:
 	ore = 0
 	crystals = 0
 	armor_tier = 0
-	village_buildings = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
+	village_buildings = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0, "arrow_tower": 0, "mage_tower": 0}
 	workers_by_job = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
 	idle_workers = 0
 	production_timer = 0.0
@@ -2788,7 +2805,8 @@ func _save_game(show_feedback: bool = false) -> void:
 	has_save = true
 	if show_feedback:
 		_show_toast("تم حفظ تقدمك بنجاح")
-	_update_hud
+	_update_hud()
+
 func _read_save_dictionary(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
