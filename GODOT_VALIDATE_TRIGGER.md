@@ -129,3 +129,5 @@ Worker housing validation (latest update):
 - Confirm worker production continues every 30 seconds, respects warehouse storage capacity, and persists resources and worker assignments.
 
 Validation re-run requested after worker housing-cap enforcement in commit c1443190eba8c8162f51f5f90d954a802c74fc41.
+
+Latest validation scope (2026-12-29): worker reassignment between built production sites, per-job output estimates, storage-full notification, persistent worker counts, and headless scene startup.
