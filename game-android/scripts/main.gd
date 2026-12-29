@@ -43,6 +43,7 @@ var portal_position := Vector2(1390, 820)
 var enemies_defeated := 0
 var bosses_defeated := 0
 var frost_region_unlocked := false
+var highlands_completed := false
 var quest_goal := 12
 var dungeon_quest_goal := 16
 var has_save := false
@@ -176,7 +177,10 @@ func _process(delta: float) -> void:
 		else:
 			quest_label.text = "زنزانة الحجر: %d/%d حارسًا | الزعماء %d/3" % [mini(enemies_defeated, dungeon_quest_goal), dungeon_quest_goal, mini(bosses_defeated, 3)]
 	elif current_area == "highlands":
-		quest_label.text = "قمم الصقيع: %d/%d حارسًا | الزعماء %d/2" % [mini(enemies_defeated, HIGHLANDS_QUEST_GOAL), HIGHLANDS_QUEST_GOAL, mini(bosses_defeated, 2)]
+		if highlands_completed:
+			quest_label.text = "قمم الصقيع: تم تطهير المنطقة — يمكنك العودة أو استكشافها"
+		else:
+			quest_label.text = "قمم الصقيع: %d/%d حارسًا | الزعماء %d/2" % [mini(enemies_defeated, HIGHLANDS_QUEST_GOAL), HIGHLANDS_QUEST_GOAL, mini(bosses_defeated, 2)]
 	_update_hud()
 
 func _build_area(area_name: String, reset_player: bool) -> void:
@@ -744,6 +748,10 @@ func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector
 	if loot_message != "":
 		_show_toast(loot_message)
 	if current_area == "dungeon" and enemies_defeated >= dungeon_quest_goal and bosses_defeated >= 3:
+		_show_panel("victory")
+	elif current_area == "highlands" and not highlands_completed and enemies_defeated >= HIGHLANDS_QUEST_GOAL and bosses_defeated >= 2:
+		highlands_completed = true
+		_save_game(false)
 		_show_panel("victory")
 
 func _drop_resources(creature_id: String, death_position: Vector2) -> String:
@@ -2053,7 +2061,7 @@ func _claim_side_quest(quest_id: String) -> void:
 
 func _panel_subtitle(kind: String) -> String:
 	match kind:
-		"home": return "ابدأ من قرية الوادي، تعرف على سكانها، ثم انطلق للغابة والزنزانة."
+		"home": return "ابدأ من قرية الوادي، ثم استكشف الغابة والزنزانة وقمم الصقيع."
 		"shop": return "اشتر جرعات ومعدات أفضل من التاجر الموجود في القرية."
 		"market": return "بيع الموارد الزائدة للسكان مقابل الذهب. الأسعار ثابتة وتظهر قبل البيع."
 		"guild_shop": return "متجر متخصص لتجنيد المقاتلين وشراء أختام القوة النادرة."
@@ -2063,11 +2071,14 @@ func _panel_subtitle(kind: String) -> String:
 		"inventory": return "استخدم الجرعات أثناء الرحلة لاستعادة الصحة والمانا."
 		"settings": return "احفظ تقدمك وأوقف الأصوات أو أعد إلى القائمة."
 		"character": return "السحرة الأربعة والمقاتل والمواطن من صورك موجودون في القرية."
-		"quest": return "تابع مهام الغابة والزنزانة والمهام الجانبية التي يعطيك إياها السكان."
+		"quest": return "تابع مهام الغابة والزنزانة وقمم الصقيع والمهام الجانبية التي يعطيك إياها السكان."
 		"buildings": return "كل مخطط يستهلك الخشب والحجر وخام الحديد والذهب. الترقية تغيّر المبنى وتزيد فائدته."
 		"npc": return _npc_dialogue(active_npc_id)
 		"defeat": return "انتهت هذه المحاولة."
-		"victory": return "هزمت زعماء زنزانة الحجر وحصلت على غنائمهم."
+		"victory":
+			if current_area == "highlands":
+				return "هزمت حارسي قمم الصقيع وطهّرت المنطقة. ستبقى البوابة مفتوحة للعودة."
+			return "هزمت زعماء زنزانة الحجر وحصلت على غنائمهم."
 	return ""
 
 func _add_skill_button(parent: VBoxContainer, skill_id: String, title: String, description: String, required_level: int, point_cost: int) -> void:
@@ -2113,6 +2124,7 @@ func _new_game() -> void:
 	soldiers = 0
 	guild_rune_owned = false
 	frost_region_unlocked = false
+	highlands_completed = false
 	pending_respawns.clear()
 	game_session_id += 1
 	bonus_attack = 0
@@ -2161,6 +2173,8 @@ func _enter_portal() -> void:
 		if player != null:
 			player.position = Vector2(280, 790)
 	elif current_area == "highlands":
+		enemies_defeated = dungeon_quest_goal
+		bosses_defeated = 3
 		_build_area("dungeon", false)
 		if player != null:
 			player.position = Vector2(1320, 850)
@@ -2450,6 +2464,7 @@ func _save_game(show_feedback: bool = true) -> void:
 		"enemies_defeated": enemies_defeated,
 		"bosses_defeated": bosses_defeated,
 		"frost_region_unlocked": frost_region_unlocked,
+		"highlands_completed": highlands_completed,
 		"side_quests_accepted": side_quests_accepted,
 		"side_quests_claimed": side_quests_claimed,
 		"side_quest_kills": side_quest_kills,
@@ -2525,6 +2540,7 @@ func _load_game() -> void:
 		unlocked_skills.append("fireball")
 	current_area = String(data.get("current_area", "village"))
 	frost_region_unlocked = bool(data.get("frost_region_unlocked", false))
+	highlands_completed = bool(data.get("highlands_completed", false))
 	if current_area not in ["village", "forest", "dungeon", "highlands"]:
 		current_area = "village"
 	side_quests_accepted.clear()

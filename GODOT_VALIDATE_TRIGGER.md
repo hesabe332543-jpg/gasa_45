@@ -65,3 +65,16 @@ Creature-specific tactics:
 - Confirm bat and stag line-dash evasions use nearest-point escape vectors; ghost blink ends behind the marked target.
 
 - Ensure soldiers dodge the full damage width of marked stag and bat dive lanes.
+
+
+
+Frost Highlands expansion validation:
+- The fourth region is reachable only after the Stone Dungeon objective is met and its three bosses are defeated.
+- The frost gate and return gate appear only when the hero is close enough; the return route leads back to the dungeon.
+- Frost Highlands use the existing dungeon tiles, crystal props, and creature atlas assets (no original user images removed or overwritten).
+- The region contains blue slimes, red scorpions, blue mushrooms, frost mages, hobgoblins, golden mimics, and dark knights.
+- Frost mages use blue ranged bolts and a visible frost burst telegraph; the two region bosses use escalating boss phases.
+- Frost region unlock and completion flags persist in save data; returning to the dungeon restores its completed objective display.
+- Validate Godot 4.8 import/parse and headless main-scene startup. This is not a physical Android playtest and does not export an APK.
+
+Validation target commit: d42942dcded52277f6b4c8341bf9e4214a012011
