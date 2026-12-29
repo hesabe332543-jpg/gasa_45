@@ -127,3 +127,5 @@ Worker housing validation (latest update):
 - Workforce UI displays total employed workers versus housing capacity and disables recruitment when either limit is reached.
 - Load older saves by clamping assigned workers to both housing capacity and each mine or workshop capacity.
 - Confirm worker production continues every 30 seconds, respects warehouse storage capacity, and persists resources and worker assignments.
+
+Validation re-run requested after worker housing-cap enforcement in commit c1443190eba8c8162f51f5f90d954a802c74fc41.
