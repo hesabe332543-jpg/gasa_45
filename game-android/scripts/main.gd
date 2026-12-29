@@ -52,6 +52,7 @@ var experience := 0
 var skill_points := 2
 var health_potions := 2
 var mana_potions := 1
+var arrows := 0
 var wood := 0
 var herbs := 0
 var ore := 0
@@ -849,7 +850,13 @@ func _on_player_attack() -> void:
 		return
 	var damage := _weapon_damage()
 	if equipped_weapon == "bow":
+		if arrows <= 0:
+			_show_toast("انتهت السهام! اصنع حزمة جديدة عند الحداد.")
+			return
+		arrows -= 1
 		_fire_player_arrow(closest_enemy, damage)
+		_save_game(false)
+		_update_hud()
 		return
 	_spawn_visual_fx("slash", closest_enemy.global_position, 4, 0.055, 1.15 if equipped_weapon == "sword" else 1.28)
 	_spawn_visual_fx("hit_spark", closest_enemy.global_position, 5, 0.045, 1.10)
@@ -1131,6 +1138,9 @@ func _show_panel(kind: String) -> void:
 			body.add_child(_make_label("جرعات الصحة: %d" % health_potions, 16, Color(1.0, 0.75, 0.68)))
 			_add_ui_button(body, "استخدم جرعة صحة", Callable(self, "_use_health_potion"), Vector2(0, 38))
 			body.add_child(_make_label("جرعات المانا: %d" % mana_potions, 16, Color(0.68, 0.82, 1.0)))
+			body.add_child(_make_label("السهام: %d" % arrows, 15, Color(0.88, 0.86, 0.70)))
+			if int(weapon_levels.get("bow", 0)) > 0:
+				_add_ui_button(body, "صناعة 12 سهمًا — 5 خشب و3 حجر", Callable(self, "_craft_arrows"), Vector2(0, 38))
 			_add_ui_button(body, "استخدم جرعة مانا", Callable(self, "_use_mana_potion"), Vector2(0, 38))
 			body.add_child(_make_label("المواد: خشب %d | حجر %d | حديد %d | أعشاب %d | بلورات %d" % [wood, stone, ore, herbs, crystals], 13, Color(0.89, 0.84, 0.66)))
 			body.add_child(_make_label("سعة المخزن: %d / %d" % [_stored_resource_units(), _storage_capacity()], 12, Color(0.79, 0.91, 0.81)))
@@ -1677,6 +1687,10 @@ func _weapon_cost(weapon_id: String, next_level: int) -> Dictionary:
 	return {}
 
 func _add_weapon_actions(parent: VBoxContainer) -> void:
+	parent.add_child(_make_label("السهام في الحقيبة: %d — حزمة التصنيع تعطي 12 سهمًا." % arrows, 13, Color(0.83, 0.90, 0.79)))
+	var arrow_cost := {"wood": 5, "stone": 3}
+	var arrow_button := _add_ui_button(parent, "صناعة 12 سهمًا — 5 خشب و3 حجر", Callable(self, "_craft_arrows"), Vector2(0, 40))
+	arrow_button.disabled = not _can_afford_cost(arrow_cost)
 	parent.add_child(_make_label("الأسلحة المملوكة: السيف %d | القوس %d | الرمح %d" % [
 		int(weapon_levels.get("sword", 1)),
 		int(weapon_levels.get("bow", 0)),
@@ -1969,6 +1983,7 @@ func _new_game() -> void:
 	mana_potions = 1
 	wood = 0
 	stone = 0
+	arrows = 0
 	herbs = 0
 	ore = 0
 	crystals = 0
@@ -2167,6 +2182,18 @@ func _craft_mana_potion() -> void:
 	_save_game()
 	_show_panel("inventory")
 
+func _craft_arrows() -> void:
+	var cost := {"wood": 5, "stone": 3}
+	if not _can_afford_cost(cost):
+		_show_toast("تحتاج إلى 5 خشب و3 حجر لصناعة السهام")
+		return
+	_pay_cost(cost)
+	arrows = mini(9999, arrows + 12)
+	_save_game(false)
+	_update_hud()
+	_show_toast("صنعت 12 سهمًا. رصيدك الآن %d سهمًا." % arrows)
+	_show_panel("npc")
+
 func _craft_sword_upgrade() -> void:
 	if ore < 4 or wood < 2:
 		_show_toast("تحتاج إلى 4 خام و2 خشب لتطوير السيف")
@@ -2261,6 +2288,7 @@ func _save_game(show_feedback: bool = true) -> void:
 		"skill_points": skill_points,
 		"health_potions": health_potions,
 		"mana_potions": mana_potions,
+		"arrows": arrows,
 		"wood": wood,
 		"stone": stone,
 		"herbs": herbs,
@@ -2319,6 +2347,7 @@ func _load_game() -> void:
 	mana_potions = maxi(0, int(data.get("mana_potions", 1)))
 	wood = maxi(0, int(data.get("wood", 0)))
 	stone = maxi(0, int(data.get("stone", 0)))
+	arrows = clampi(int(data.get("arrows", 0)), 0, 9999)
 	herbs = maxi(0, int(data.get("herbs", 0)))
 	ore = maxi(0, int(data.get("ore", 0)))
 	crystals = maxi(0, int(data.get("crystals", 0)))
