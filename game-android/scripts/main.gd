@@ -457,8 +457,8 @@ func _add_village_characters() -> void:
 	_add_village_architecture()
 
 	# A new camp has only a route guide and a builder.
-	_add_npc("Mage4_without_shadow.png", Vector2(690, 790), "دليل الأطلال", Vector2(64, 52), 1.25, "guide")
-	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(870, 790), "بنّاء القرية", Vector2(32, 32), 1.5, "builder")
+	_add_npc("Mage4_without_shadow.png", Vector2(700, 760), "دليل الأطلال", Vector2(64, 52), 1.25, "guide")
+	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(860, 760), "بنّاء القرية", Vector2(32, 32), 1.5, "builder")
 
 	if _building_level("house") >= 1:
 		_add_npc("Mage1_without_shadow.png", Vector2(300, 680), "التاجر الحكيم", Vector2(64, 52), 1.25, "merchant")

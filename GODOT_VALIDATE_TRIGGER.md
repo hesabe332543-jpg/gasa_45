@@ -97,3 +97,11 @@ Village arrangement and NPC unlock validation:
 - The merchant and herbalist unlock at house level 1; trainer and healer at house level 2; guard at walls; guild staff at guild; blacksmith at smithy; market, warehouse and barracks staff at their corresponding buildings.
 - Village decorations grow by rank; nameplates are smaller and separated from the buildings; residents are decorative sprites without duplicated labels.
 - Confirm building completion refreshes the corresponding services and decorations without duplicate NPC interaction IDs.
+
+
+
+
+Final clean-camp layout follow-up:
+- Guide and builder spawn within a short walk of the new player start; their nameplates do not overlap the later service-NPC row.
+- Mage NPCs retain their 64x52 atlas cells when they unlock; the service-NPC helper accepts per-character cell dimensions and scale.
+- Run Godot 4.8 editor import and parser validation, then start the main scene headlessly. Confirm all staged NPCs and village decorations instantiate without script errors.
