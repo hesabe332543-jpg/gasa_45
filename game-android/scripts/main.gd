@@ -478,7 +478,7 @@ func _add_village_characters() -> void:
 	if _building_level("smithy") >= 1:
 		_ensure_blacksmith_npc()
 	if _building_level("barracks") >= 1:
-		_ensure_service_npc("barracks_captain", "Fighter2_Walk_without_shadow.png", Vector2(1400, 840), "قائد الثكنة")
+		_ensure_service_npc("barracks_captain", "Fighter2_Walk_without_shadow.png", Vector2(1300, 840), "قائد الثكنة")
 
 	_add_house_residents()
 	_refresh_village_workers()
@@ -1683,7 +1683,7 @@ func _build_or_upgrade_building(building_id: String) -> void:
 	elif building_id == "warehouse":
 		_ensure_service_npc("warehouse_keeper", "Citizen1_Walk_without_shadow.png", Vector2(980, 840), "أمين المخزن")
 	elif building_id == "barracks":
-		_ensure_service_npc("barracks_captain", "Fighter2_Walk_without_shadow.png", Vector2(1400, 840), "قائد الثكنة")
+		_ensure_service_npc("barracks_captain", "Fighter2_Walk_without_shadow.png", Vector2(1300, 840), "قائد الثكنة")
 	_refresh_village_workers()
 	_apply_player_stats()
 	_attach_equipment_visual()

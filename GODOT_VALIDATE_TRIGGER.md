@@ -105,3 +105,6 @@ Final clean-camp layout follow-up:
 - Guide and builder spawn within a short walk of the new player start; their nameplates do not overlap the later service-NPC row.
 - Mage NPCs retain their 64x52 atlas cells when they unlock; the service-NPC helper accepts per-character cell dimensions and scale.
 - Run Godot 4.8 editor import and parser validation, then start the main scene headlessly. Confirm all staged NPCs and village decorations instantiate without script errors.
+
+
+Service-row clearance: place the barracks captain in the existing lower NPC row, leaving clearance from the eastern palisade and the blacksmith nameplate.
