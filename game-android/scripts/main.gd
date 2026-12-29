@@ -10,6 +10,8 @@ const EQUIPMENT_VISUAL_SCRIPT = preload("res://scripts/equipment_visual.gd")
 const WORKER_SCRIPT = preload("res://scripts/village_worker.gd")
 const COMPANION_SCRIPT = preload("res://scripts/companion.gd")
 const FORTIFICATION_SCRIPT = preload("res://scripts/village_fortifications.gd")
+const DEFENSE_TOWER_SCRIPT = preload("res://scripts/defense_tower.gd")
+const DEFENSE_BUILDING_IDS := ["arrow_tower", "mage_tower"]
 const BUILDING_IDS := ["house", "lumbermill", "quarry", "smithy", "guild", "stone_mine", "iron_mine", "warehouse", "barracks", "market", "walls"]
 const BUILDING_POSITIONS := {
 	"house": Vector2(520, 310),
@@ -22,7 +24,9 @@ const BUILDING_POSITIONS := {
 	"warehouse": Vector2(680, 560),
 	"barracks": Vector2(900, 560),
 	"market": Vector2(1120, 560),
-	"walls": Vector2(1340, 560)
+	"walls": Vector2(1340, 560),
+	"arrow_tower": Vector2(250, 620),
+	"mage_tower": Vector2(1280, 620)
 }
 const WORKER_JOBS := ["lumbermill", "quarry", "stone_mine", "iron_mine"]
 const PRODUCTION_INTERVAL := 30.0
@@ -65,11 +69,15 @@ var stone := 0
 var armor_tier := 0
 var weapon_levels: Dictionary = {"sword": 1, "bow": 0, "spear": 0}
 var equipped_weapon := "sword"
-var village_buildings: Dictionary = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
+var village_buildings: Dictionary = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0, "arrow_tower": 0, "mage_tower": 0}
 var workers_by_job: Dictionary = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
 var idle_workers := 0
 var production_timer := 0.0
 var production_storage_warning_shown := false
+var raid_timer := 0.0
+var raid_wave := 0
+var toast_timer := 0.0
+var last_toast_message := ""
 var soldiers := 0
 var guild_rune_owned := false
 var pending_respawns: Array[Dictionary] = []
@@ -103,6 +111,12 @@ var dash_button: Button
 var modal_root: Control
 var npc_interact_button: Button
 var village_button: Button
+var resource_button: Button
+var resource_panel: PanelContainer
+var resource_summary_label: Label
+var resource_capacity_label: Label
+var toast_panel: PanelContainer
+var toast_label: Label
 var nearby_npc_id := ""
 var active_npc_id := ""
 var npc_interactions: Array[Dictionary] = []
@@ -129,12 +143,17 @@ func _process(delta: float) -> void:
 	fireball_cooldown = maxf(0.0, fireball_cooldown - delta)
 	heal_cooldown = maxf(0.0, heal_cooldown - delta)
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
+	if toast_timer > 0.0:
+		toast_timer = maxf(0.0, toast_timer - delta)
+		if toast_timer <= 0.0 and toast_panel != null:
+			toast_panel.visible = false
 	if is_game_started:
 		_process_resource_production(delta)
+		_process_village_raid(delta)
 	if player == null or not is_instance_valid(player):
 		return
 	autosave_timer += delta
-	if autosave_timer >= 30.0 and is_game_started:
+	if autosave_timer >= 12.0 and is_game_started:
 		autosave_timer = 0.0
 		_save_game(false)
 	var near_portal := player.global_position.distance_to(portal_position) < 96.0
@@ -195,6 +214,8 @@ func _process(delta: float) -> void:
 	_update_hud()
 
 func _build_area(area_name: String, reset_player: bool) -> void:
+	if is_game_started and current_area != area_name:
+		_save_game(false)
 	current_area = area_name
 	if world_root != null and is_instance_valid(world_root):
 		if player != null and is_instance_valid(player) and player.get_parent() == world_root:
@@ -632,13 +653,13 @@ func _add_portal_marker(world_position: Vector2, title: String) -> void:
 	label.add_theme_color_override("font_color", Color(0.63, 1.0, 0.87))
 	marker.add_child(label)
 
-func _spawn_enemy(creature_id: String, pack_id: String, world_position: Vector2, enemy_level: int, boss: bool = false, counts_for_quest: bool = true) -> void:
+func _spawn_enemy(creature_id: String, pack_id: String, world_position: Vector2, enemy_level: int, boss: bool = false, counts_for_quest: bool = true, raid_enemy: bool = false) -> void:
 	var enemy := ENEMY_SCENE.instantiate() as AdventureEnemy
 	enemy.add_to_group("hostile")
 	world_root.add_child(enemy)
 	enemy.position = world_position
 	enemy.configure(creature_id, pack_id, player, enemy_level, boss)
-	enemy.defeated.connect(_on_enemy_defeated.bind(creature_id, pack_id, world_position, enemy_level, boss, current_area, counts_for_quest))
+	enemy.defeated.connect(_on_enemy_defeated.bind(creature_id, pack_id, world_position, enemy_level, boss, current_area, counts_for_quest, raid_enemy))
 	enemies.append(enemy)
 
 func _spawn_pickup(resource_id: String, amount: int, world_position: Vector2, respawn_delay: float = 0.0) -> AdventurePickup:
@@ -733,17 +754,15 @@ func _on_pickup_collected(resource_id: String, amount: int, pickup_position: Vec
 			gold += amount
 			var bonus_crystals := _deposit_resource("crystals", rng.randi_range(1, 3))
 			var bonus_ore := _deposit_resource("ore", 1)
-			_show_toast("فتحت صندوق كنز! ذهب +%d وبلورات +%d وحديد +%d" % [amount, bonus_crystals, bonus_ore])
+			_show_toast("صندوق كنز: ذهب +%d وبلورات +%d وحديد +%d" % [amount, bonus_crystals, bonus_ore])
 			_save_game(false)
 			_update_hud()
 			return
 	if resource_id in ["wood", "stone", "herbs", "ore", "crystals"] and received <= 0:
-		_show_toast("المخزن ممتلئ! طوّر المخزن أو بع بعض الموارد للسكان")
-	else:
-		_show_toast("جمعت %d %s" % [received, _resource_arabic_name(resource_id)])
+		if _stored_resource_units() >= _storage_capacity():
+			production_storage_warning_shown = true
 	_save_game(false)
-	_update_hud()
-
+	_update_hud
 func _resource_arabic_name(resource_id: String) -> String:
 	match resource_id:
 		"gold": return "قطعة ذهب"
@@ -756,7 +775,7 @@ func _resource_arabic_name(resource_id: String) -> String:
 		"mana_potion": return "جرعة مانا"
 	return "غنيمة"
 
-func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector2, creature_id: String, pack_id: String, spawn_position: Vector2, enemy_level: int, boss: bool, area_name: String, counts_for_quest: bool) -> void:
+func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector2, creature_id: String, pack_id: String, spawn_position: Vector2, enemy_level: int, boss: bool, area_name: String, counts_for_quest: bool, raid_enemy: bool = false) -> void:
 	experience += xp_reward + int(round(float(xp_reward) * float(_building_level("guild")) * 0.05))
 	if area_name == "forest" and side_quests_accepted.has("hunt"):
 		side_quest_kills += 1
@@ -783,11 +802,12 @@ func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector
 		"level": enemy_level,
 		"boss": boss
 	}
-	_schedule_enemy_respawn(respawn_data, BOSS_RESPAWN_SECONDS if boss else NORMAL_RESPAWN_SECONDS)
+	if not raid_enemy:
+		_schedule_enemy_respawn(respawn_data, BOSS_RESPAWN_SECONDS if boss else NORMAL_RESPAWN_SECONDS)
 	_check_level_up()
-	_save_game()
+	_save_game(false)
 	_update_hud()
-	if loot_message != "":
+	if loot_message != "" and not raid_enemy:
 		_show_toast(loot_message)
 	if current_area == "dungeon" and enemies_defeated >= dungeon_quest_goal and bosses_defeated >= 3:
 		_show_panel("victory")
@@ -1068,7 +1088,7 @@ func _build_user_interface() -> void:
 	hud_root.add_child(top)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 8)
 	top.add_child(row)
 	level_label = _make_label("المستوى 1", 16, Color(1.0, 0.86, 0.57))
 	row.add_child(level_label)
@@ -1076,17 +1096,55 @@ func _build_user_interface() -> void:
 	row.add_child(hp_label)
 	mana_label = _make_label("✦ 60/60", 15, Color(0.66, 0.82, 1.0))
 	row.add_child(mana_label)
-	gold_label = _make_label("◈ 120", 15, Color(1.0, 0.86, 0.46))
+	gold_label = _make_label("◈ 0", 15, Color(1.0, 0.86, 0.46))
 	row.add_child(gold_label)
 	quest_label = _make_label("مهمة الغابة", 13, Color(0.84, 0.93, 0.79))
 	quest_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(quest_label)
-	_add_ui_button(row, "المتجر", Callable(self, "_show_shop"), Vector2(84, 42))
-	_add_ui_button(row, "المهارات", Callable(self, "_show_skills"), Vector2(84, 42))
-	_add_ui_button(row, "الحقيبة", Callable(self, "_show_inventory"), Vector2(78, 42))
-	_add_ui_button(row, "Ⅱ", Callable(self, "_show_settings"), Vector2(48, 42))
+	resource_button = _add_ui_button(row, "موارد", Callable(self, "_toggle_resource_panel"), Vector2(56, 42))
+	_add_ui_button(row, "المتجر", Callable(self, "_show_shop"), Vector2(76, 42))
+	_add_ui_button(row, "المهارات", Callable(self, "_show_skills"), Vector2(76, 42))
+	_add_ui_button(row, "الحقيبة", Callable(self, "_show_inventory"), Vector2(70, 42))
+	_add_ui_button(row, "Ⅱ", Callable(self, "_show_settings"), Vector2(42, 42))
 
-	# Left touch joystick; keyboard arrows/WASD also work.
+	resource_panel = PanelContainer.new()
+	resource_panel.name = "QuickResources"
+	resource_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	resource_panel.offset_left = -226
+	resource_panel.offset_top = 74
+	resource_panel.offset_right = -12
+	resource_panel.offset_bottom = 266
+	resource_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.12, 0.10, 0.96), Color(0.65, 0.76, 0.53, 0.92)))
+	resource_panel.visible = false
+	hud_root.add_child(resource_panel)
+	var resource_body := VBoxContainer.new()
+	resource_body.add_theme_constant_override("separation", 4)
+	resource_panel.add_child(resource_body)
+	var resource_header := HBoxContainer.new()
+	resource_body.add_child(resource_header)
+	resource_header.add_child(_make_label("مواردك", 15, Color(1.0, 0.86, 0.52)))
+	_add_ui_button(resource_header, "×", Callable(self, "_toggle_resource_panel"), Vector2(34, 30))
+	resource_summary_label = _make_label("خشب 0 | حجر 0\nحديد 0 | أعشاب 0\nبلورات 0 | سهام 0", 13, Color(0.91, 0.92, 0.82))
+	resource_body.add_child(resource_summary_label)
+	resource_capacity_label = _make_label("المخزن 0 / 120", 12, Color(0.77, 0.88, 0.76))
+	resource_body.add_child(resource_capacity_label)
+
+	toast_panel = PanelContainer.new()
+	toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	toast_panel.offset_left = -190
+	toast_panel.offset_top = 74
+	toast_panel.offset_right = 190
+	toast_panel.offset_bottom = 112
+	toast_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.14, 0.11, 0.94), Color(0.76, 0.67, 0.42, 0.88)))
+	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_panel.visible = false
+	hud_root.add_child(toast_panel)
+	toast_label = _make_label("", 13, Color(1.0, 0.92, 0.73))
+	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	toast_panel.add_child(toast_label)
+
 	stick_control = PanelContainer.new()
 	stick_control.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	stick_control.offset_left = 18
@@ -1140,7 +1198,6 @@ func _build_user_interface() -> void:
 	village_button.offset_top = -132
 	village_button.offset_bottom = -80
 	village_button.visible = false
-
 func _on_stick_input(event: InputEvent) -> void:
 	if player == null or modal_root != null:
 		return
@@ -1197,6 +1254,8 @@ func _add_ui_button(parent: Node, text_value: String, callback: Callable, button
 	return button
 
 func _show_panel(kind: String) -> void:
+	if resource_panel != null:
+		resource_panel.visible = false
 	if modal_root != null and is_instance_valid(modal_root):
 		modal_root.queue_free()
 	modal_root = Control.new()
@@ -1318,7 +1377,7 @@ func _show_panel(kind: String) -> void:
 			_add_ui_button(body, "طوّر السيف — 4 خام + 2 خشب", Callable(self, "_craft_sword_upgrade"), Vector2(0, 38))
 			_add_ui_button(body, "معلومات البطل", Callable(self, "_show_characters"), Vector2(0, 38))
 		"settings":
-			_add_ui_button(body, "حفظ التقدم الآن", Callable(self, "_save_game"), Vector2(0, 46))
+			_add_ui_button(body, "حفظ التقدم الآن", Callable(self, "_save_game_with_feedback"), Vector2(0, 46))
 			_add_ui_button(body, "الصوت: " + ("مفعّل" if sound_enabled else "مغلق"), Callable(self, "_toggle_sound"), Vector2(0, 42))
 			_add_ui_button(body, "المهام", Callable(self, "_show_quest"), Vector2(0, 42))
 			_add_ui_button(body, "العودة إلى القائمة الرئيسية", Callable(self, "_show_home"), Vector2(0, 42))
@@ -1348,7 +1407,7 @@ func _show_panel(kind: String) -> void:
 		"victory":
 			body.add_child(_make_label("هزمت زعماء الزنزانة الثلاثة! حصلت على غنائمهم.", 16, Color(0.94, 0.85, 0.57)))
 			_add_ui_button(body, "العودة إلى الغابة", Callable(self, "_return_to_forest"), Vector2(0, 44))
-			_add_ui_button(body, "احفظ الفوز", Callable(self, "_save_game"), Vector2(0, 44))
+			_add_ui_button(body, "احفظ الفوز", Callable(self, "_save_game_with_feedback"), Vector2(0, 44))
 
 	if kind not in ["home", "defeat", "victory"]:
 		_add_ui_button(body, "إغلاق", Callable(self, "_close_panel"), Vector2(0, 40))
@@ -1436,6 +1495,8 @@ func _building_name(building_id: String) -> String:
 		"barracks": return "الثكنة العسكرية"
 		"market": return "سوق السكان"
 		"walls": return "سور القرية"
+		"arrow_tower": return "برج السهام"
+		"mage_tower": return "برج السحرة"
 	return "مبنى"
 
 func _refresh_village_buildings() -> void:
@@ -1451,11 +1512,16 @@ func _refresh_village_buildings() -> void:
 	for building_id in BUILDING_IDS:
 		var current_level := _building_level(building_id)
 		var position: Vector2 = BUILDING_POSITIONS[building_id]
-		var visual: Node2D = VILLAGE_BUILDING_SCRIPT.new()
+		var visual: Node2D
+		if building_id in DEFENSE_BUILDING_IDS and current_level > 0:
+			visual = DEFENSE_TOWER_SCRIPT.new()
+			visual.call("configure", building_id, current_level)
+		else:
+			visual = VILLAGE_BUILDING_SCRIPT.new()
+			visual.call("configure", building_id, current_level)
 		visual.name = "Building_" + building_id
 		visual.position = position
-		visual.z_index = 2
-		visual.call("configure", building_id, current_level)
+		visual.z_index = 3 if building_id in DEFENSE_BUILDING_IDS else 2
 		container.add_child(visual)
 		var label := Label.new()
 		label.text = _building_name(building_id) + (" — مخطط" if current_level == 0 else " — مستوى %d" % current_level)
@@ -1549,6 +1615,16 @@ func _building_cost(building_id: String, next_level: int) -> Dictionary:
 				1: return {"wood": 22, "stone": 24, "gold": 125}
 				2: return {"wood": 35, "stone": 42, "ore": 10, "gold": 260}
 				3: return {"wood": 50, "stone": 60, "ore": 18, "crystals": 3, "gold": 450}
+		"arrow_tower":
+			match next_level:
+				1: return {"wood": 18, "stone": 14, "ore": 2, "gold": 90}
+				2: return {"wood": 28, "stone": 24, "ore": 7, "gold": 170}
+				3: return {"wood": 42, "stone": 38, "ore": 14, "crystals": 2, "gold": 290}
+		"mage_tower":
+			match next_level:
+				1: return {"wood": 20, "stone": 18, "ore": 7, "crystals": 3, "gold": 185}
+				2: return {"wood": 30, "stone": 28, "ore": 12, "crystals": 5, "gold": 310}
+				3: return {"wood": 44, "stone": 42, "ore": 18, "crystals": 9, "gold": 480}
 	return {}
 
 func _resource_amount(resource_id: String) -> int:
@@ -1612,6 +1688,13 @@ func _building_unlock_reason(building_id: String, next_level: int) -> String:
 		return "يتطلب بناء نقابة المغامرين أولاً"
 	if building_id == "walls" and _building_level("barracks") < 1:
 		return "يتطلب بناء الثكنة العسكرية أولاً"
+	if building_id == "arrow_tower" and _building_level("walls") < 1:
+		return "يتطلب بناء السور أولاً"
+	if building_id == "mage_tower":
+		if _building_level("arrow_tower") < 1:
+			return "يتطلب بناء برج السهام أولاً"
+		if _building_level("guild") < 1:
+			return "يتطلب بناء نقابة المغامرين أولاً"
 	if building_id == "market" and _building_level("house") < 1:
 		return "يتطلب بناء بيت واحد للسكان أولاً"
 	return ""
@@ -1620,7 +1703,7 @@ func _add_building_menu(parent: VBoxContainer) -> void:
 	parent.add_child(_make_label("رتبة المستوطنة: " + _settlement_stage_name() + " — مبانٍ مشيّدة %d / %d" % [_settlement_built_count(), BUILDING_IDS.size()], 16, Color(1.0, 0.86, 0.52)))
 	parent.add_child(_make_label(_settlement_next_goal(), 12, Color(0.82, 0.93, 0.82)))
 	parent.add_child(_make_label("المخزون: خشب %d | حجر %d | حديد %d | بلورات %d | ذهب %d" % [wood, stone, ore, crystals, gold], 14, Color(0.93, 0.85, 0.66)))
-	parent.add_child(_make_label("المخططات مجانية؛ اجمع الموارد وادفع تكلفة البناء والترقية فقط.", 12, Color(0.79, 0.91, 0.81)))
+	parent.add_child(_make_label("المخططات مجانية. برج السهام يطلق السهام آليًا، وبرج السحرة يطلق ضربات سحرية على الوحوش أثناء الغارات.", 12, Color(0.79, 0.91, 0.81)))
 	for building_id in BUILDING_IDS:
 		var current_level := _building_level(building_id)
 		var next_level := current_level + 1
@@ -2249,7 +2332,7 @@ func _panel_subtitle(kind: String) -> String:
 		"settings": return "احفظ تقدمك وأوقف الأصوات أو أعد إلى القائمة."
 		"character": return "يظهر السكان والتجار والحراس تدريجيًا مع بناء البيوت والمرافق."
 		"quest": return "تابع مهام الغابة والزنزانة وقمم الصقيع والمهام الجانبية التي يعطيك إياها السكان."
-		"buildings": return "كل مخطط يستهلك الخشب والحجر وخام الحديد والذهب. الترقية تغيّر المبنى وتزيد فائدته."
+		"buildings": return "اجمع الموارد وابنِ القرية. أبراج السهام والسحرة تحمي المستوطنة تلقائيًا عندما تهاجمها الوحوش."
 		"npc": return _npc_dialogue(active_npc_id)
 		"defeat": return "انتهت هذه المحاولة."
 		"victory":
@@ -2282,6 +2365,7 @@ func _revive_at_village() -> void:
 	_save_game()
 
 func _new_game() -> void:
+	is_game_started = false
 	gold = 0
 	level = 1
 	experience = 0
@@ -2299,6 +2383,8 @@ func _new_game() -> void:
 	workers_by_job = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
 	idle_workers = 0
 	production_timer = 0.0
+	raid_timer = 0.0
+	raid_wave = 0
 	soldiers = 0
 	guild_rune_owned = false
 	frost_region_unlocked = false
@@ -2586,16 +2672,25 @@ func _toggle_sound() -> void:
 	_show_panel("settings")
 
 func _show_toast(message: String) -> void:
-	if quest_label != null:
-		quest_label.text = message
-
+	if message.strip_edges().is_empty() or toast_label == null or toast_panel == null:
+		return
+	if message == last_toast_message and toast_timer > 0.5:
+		return
+	last_toast_message = message
+	toast_label.text = message
+	toast_timer = 2.6
+	toast_panel.visible = true
 func _update_hud() -> void:
 	if hp_label == null or player == null or not is_instance_valid(player):
 		return
 	hp_label.text = "❤️ %d/%d" % [player.health, player.max_health]
 	mana_label.text = "✦ %d/%d" % [player.mana, player.max_mana]
-	gold_label.text = "◈ %d   |   سهام %d" % [gold, arrows]
+	gold_label.text = "◈ %d" % gold
 	level_label.text = "المستوى %d  •  XP %d" % [level, experience]
+	if resource_summary_label != null:
+		resource_summary_label.text = "خشب %d | حجر %d\nحديد %d | أعشاب %d\nبلورات %d | سهام %d" % [wood, stone, ore, herbs, crystals, arrows]
+	if resource_capacity_label != null:
+		resource_capacity_label.text = "المخزن %d / %d وحدة" % [_stored_resource_units(), _storage_capacity()]
 	if fireball_button != null:
 		fireball_button.disabled = not unlocked_skills.has("fireball")
 		fireball_button.text = "نار" if fireball_cooldown <= 0.0 else "نار %.1f" % fireball_cooldown
@@ -2605,8 +2700,7 @@ func _update_hud() -> void:
 	if dash_button != null:
 		dash_button.disabled = not unlocked_skills.has("dash")
 		dash_button.text = "اندفاع" if dash_cooldown <= 0.0 else "اندفاع %.1f" % dash_cooldown
-
-func _save_game(show_feedback: bool = true) -> void:
+func _save_game(show_feedback: bool = false) -> void:
 	var player_position := Vector2(780, 790)
 	var hp := 150
 	var mana := 60
@@ -2633,6 +2727,8 @@ func _save_game(show_feedback: bool = true) -> void:
 		"workers_by_job": workers_by_job.duplicate(true),
 		"idle_workers": idle_workers,
 		"production_timer": production_timer,
+		"raid_timer": raid_timer,
+		"raid_wave": raid_wave,
 		"soldiers": soldiers,
 		"guild_rune_owned": guild_rune_owned,
 		"village_buildings": village_buildings.duplicate(true),
@@ -2655,24 +2751,61 @@ func _save_game(show_feedback: bool = true) -> void:
 		"player_y": player_position.y,
 		"sound_enabled": sound_enabled
 	}
-	var file := FileAccess.open("user://savegame.json", FileAccess.WRITE)
-	if file != null:
-		file.store_string(JSON.stringify(data))
-		has_save = true
+	var save_path := "user://savegame.json"
+	var temp_path := "user://savegame.tmp"
+	var backup_path := "user://savegame.bak"
+	var temp_file := FileAccess.open(temp_path, FileAccess.WRITE)
+	if temp_file == null:
 		if show_feedback:
-			_show_toast("تم حفظ تقدمك")
-	_update_hud()
+			_show_toast("تعذر فتح ملف الحفظ")
+		return
+	temp_file.store_string(JSON.stringify(data))
+	temp_file.flush()
+	var write_error := temp_file.get_error()
+	temp_file.close()
+	if write_error != OK:
+		if show_feedback:
+			_show_toast("تعذر كتابة ملف الحفظ")
+		return
+	var save_absolute := ProjectSettings.globalize_path(save_path)
+	var temp_absolute := ProjectSettings.globalize_path(temp_path)
+	var backup_absolute := ProjectSettings.globalize_path(backup_path)
+	if FileAccess.file_exists(backup_path):
+		DirAccess.remove_absolute(backup_absolute)
+	if FileAccess.file_exists(save_path):
+		var backup_error := DirAccess.rename_absolute(save_absolute, backup_absolute)
+		if backup_error != OK:
+			if show_feedback:
+				_show_toast("تعذر إنشاء نسخة احتياطية للحفظ")
+			return
+	var save_error := DirAccess.rename_absolute(temp_absolute, save_absolute)
+	if save_error != OK:
+		if FileAccess.file_exists(backup_path):
+			DirAccess.rename_absolute(backup_absolute, save_absolute)
+		if show_feedback:
+			_show_toast("لم يكتمل حفظ التقدم؛ النسخة السابقة محفوظة")
+		return
+	has_save = true
+	if show_feedback:
+		_show_toast("تم حفظ تقدمك بنجاح")
+	_update_hud
+func _read_save_dictionary(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) == TYPE_DICTIONARY:
+		return parsed
+	return {}
 
 func _load_game() -> void:
-	if not FileAccess.file_exists("user://savegame.json"):
-		has_save = false
-		return
-	var file := FileAccess.open("user://savegame.json", FileAccess.READ)
-	if file == null:
-		has_save = false
-		return
-	var data = JSON.parse_string(file.get_as_text())
-	if typeof(data) != TYPE_DICTIONARY:
+	var data: Dictionary = _read_save_dictionary("user://savegame.json")
+	if data.is_empty():
+		data = _read_save_dictionary("user://savegame.bak")
+	if data.is_empty():
 		has_save = false
 		return
 	gold = maxi(0, int(data.get("gold", 120)))
@@ -2713,6 +2846,8 @@ func _load_game() -> void:
 		remaining_worker_beds = maxi(0, remaining_worker_beds - workers_by_job[job_id])
 	idle_workers = clampi(int(data.get("idle_workers", 0)), 0, remaining_worker_beds)
 	production_timer = clampf(float(data.get("production_timer", 0.0)), 0.0, PRODUCTION_INTERVAL)
+	raid_timer = clampf(float(data.get("raid_timer", 0.0)), 0.0, 120.0)
+	raid_wave = maxi(0, int(data.get("raid_wave", 0)))
 	soldiers = clampi(int(data.get("soldiers", 0)), 0, 6)
 	guild_rune_owned = bool(data.get("guild_rune_owned", false))
 	unlocked_skills.clear()

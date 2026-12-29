@@ -133,3 +133,5 @@ Validation re-run requested after worker housing-cap enforcement in commit c1443
 Latest validation scope (2026-12-29): worker reassignment between built production sites, per-job output estimates, storage-full notification, persistent worker counts, and headless scene startup.
 
 Latest validation scope (2026-12-29): saved idle-worker population, free reassignment between built workplaces, recruitment costs for genuinely new workers, per-job production estimates, and storage-full handling.
+
+Latest validation scope (2026-12-29): arrow and mage tower scripts, automated village raid waves, tower targeting and damage, save backup recovery and atomic replacement, 12-second autosave and area-transition saves, resource quick-panel toggle, transient notification panel, and silent routine pickup/save events.
