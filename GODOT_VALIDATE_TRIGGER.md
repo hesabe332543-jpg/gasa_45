@@ -88,3 +88,12 @@ Clean-start survival settlement and collision validation:
 - Settlement ranks derive from constructed buildings: camp, village, town and kingdom. The building panel shows the rank and next requirements.
 - Forest and dungeon collision strips match broken-wall tile segments and preserve intended openings; frozen pools receive collision footprints.
 - Validate Godot 4.8 import/parse and headless main scene startup. This does not replace physical Android testing.
+
+
+
+
+Village arrangement and NPC unlock validation:
+- Fresh camp starts with a guide and builder close to the hero; services appear after related buildings are built.
+- The merchant and herbalist unlock at house level 1; trainer and healer at house level 2; guard at walls; guild staff at guild; blacksmith at smithy; market, warehouse and barracks staff at their corresponding buildings.
+- Village decorations grow by rank; nameplates are smaller and separated from the buildings; residents are decorative sprites without duplicated labels.
+- Confirm building completion refreshes the corresponding services and decorations without duplicate NPC interaction IDs.

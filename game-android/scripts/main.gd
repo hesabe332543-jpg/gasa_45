@@ -36,6 +36,7 @@ const HIGHLANDS_QUEST_GOAL := 14
 
 var rng := RandomNumberGenerator.new()
 var world_root: Node2D
+var village_decor_root: Node2D
 var player: AdventurePlayer
 var enemies: Array[AdventureEnemy] = []
 var current_area := "village"
@@ -454,41 +455,57 @@ func _add_solid_rect(center: Vector2, size: Vector2) -> void:
 
 func _add_village_characters() -> void:
 	_add_village_architecture()
-	_add_npc("Mage1_without_shadow.png", Vector2(360, 700), "التاجر الحكيم", Vector2(64, 52), 1.25, "merchant")
-	_add_npc("Mage2_without_shadow.png", Vector2(545, 700), "معلمة السحر", Vector2(64, 52), 1.25, "trainer")
-	_add_npc("Mage3_without_shadow.png", Vector2(790, 700), "حارسة الشفاء", Vector2(64, 52), 1.25, "healer")
-	_add_npc("Mage4_without_shadow.png", Vector2(1035, 700), "دليل الأطلال", Vector2(64, 52), 1.25, "guide")
-	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(610, 810), "حارس القرية", Vector2(32, 32), 1.5, "guard")
-	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(850, 810), "جامع الأعشاب", Vector2(32, 32), 1.5, "herbalist")
-	_add_npc("Fighter2_Walk_without_shadow.png", Vector2(1110, 810), "المغامر العائد", Vector2(32, 32), 1.5, "adventurer")
-	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(1340, 810), "بنّاء القرية", Vector2(32, 32), 1.5, "builder")
-	_add_house_residents()
-	if _building_level("smithy") > 0:
+
+	# A new camp has only a route guide and a builder.
+	_add_npc("Mage4_without_shadow.png", Vector2(690, 790), "دليل الأطلال", Vector2(64, 52), 1.25, "guide")
+	_add_npc("Citizen1_Walk_without_shadow.png", Vector2(870, 790), "بنّاء القرية", Vector2(32, 32), 1.5, "builder")
+
+	if _building_level("house") >= 1:
+		_add_npc("Mage1_without_shadow.png", Vector2(300, 680), "التاجر الحكيم", Vector2(64, 52), 1.25, "merchant")
+		_ensure_service_npc("herbalist", "Citizen1_Walk_without_shadow.png", Vector2(340, 840), "جامع الأعشاب")
+	if _building_level("house") >= 2:
+		_add_npc("Mage2_without_shadow.png", Vector2(540, 680), "معلمة السحر", Vector2(64, 52), 1.25, "trainer")
+		_add_npc("Mage3_without_shadow.png", Vector2(780, 680), "حارسة الشفاء", Vector2(64, 52), 1.25, "healer")
+	if _building_level("walls") >= 1:
+		_ensure_service_npc("guard", "Fighter2_Walk_without_shadow.png", Vector2(180, 840), "حارس القرية")
+	if _building_level("guild") >= 1:
+		_ensure_service_npc("adventurer", "Fighter2_Walk_without_shadow.png", Vector2(500, 840), "المغامر العائد")
+		_ensure_service_npc("guild_master", "Fighter2_Walk_without_shadow.png", Vector2(660, 840), "رئيس النقابة")
+	if _building_level("market") >= 1:
+		_ensure_service_npc("market_vendor", "Citizen1_Walk_without_shadow.png", Vector2(820, 840), "تاجر السوق")
+	if _building_level("warehouse") >= 1:
+		_ensure_service_npc("warehouse_keeper", "Citizen1_Walk_without_shadow.png", Vector2(980, 840), "أمين المخزن")
+	if _building_level("smithy") >= 1:
 		_ensure_blacksmith_npc()
-	if _building_level("guild") > 0:
-		_ensure_service_npc("guild_master", "Fighter2_Walk_without_shadow.png", Vector2(1450, 760), "رئيس النقابة")
-	if _building_level("market") > 0:
-		_ensure_service_npc("market_vendor", "Citizen1_Walk_without_shadow.png", Vector2(350, 810), "تاجر السوق")
-	if _building_level("warehouse") > 0:
-		_ensure_service_npc("warehouse_keeper", "Citizen1_Walk_without_shadow.png", Vector2(930, 700), "أمين المخزن")
-	if _building_level("barracks") > 0:
-		_ensure_service_npc("barracks_captain", "Fighter2_Walk_without_shadow.png", Vector2(1280, 700), "قائد الثكنة")
+	if _building_level("barracks") >= 1:
+		_ensure_service_npc("barracks_captain", "Fighter2_Walk_without_shadow.png", Vector2(1400, 840), "قائد الثكنة")
+
+	_add_house_residents()
 	_refresh_village_workers()
-	for index in range(mini(soldiers, 4)):
-		_add_npc("Fighter2_Walk_without_shadow.png", Vector2(1010 + index * 42, 780), "جندي حراسة", Vector2(32, 32), 1.35)
 	_add_portal_marker(Vector2(780, 955), "ميدان القرية")
 
 func _add_village_architecture() -> void:
-	_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/well.png", Vector2(780, 435), 2.4, 3)
-	_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/bench.png", Vector2(790, 760), 2.2, 3)
-	_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/tree_round.png", Vector2(178, 520), 3.0, 2)
-	_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/tree_round.png", Vector2(1432, 520), 3.0, 2)
-	var flags_path := "res://assets/village/Flags_animation.png"
-	if ResourceLoader.exists(flags_path):
-		var flags: Texture2D = load(flags_path)
-		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(205, 360), 1.0, 3)
-		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(548, 360), 1.0, 3)
-		_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(1110, 350), 1.0, 3)
+	var old_decor := world_root.get_node_or_null("VillageDecorations")
+	if old_decor != null:
+		old_decor.free()
+	village_decor_root = Node2D.new()
+	village_decor_root.name = "VillageDecorations"
+	world_root.add_child(village_decor_root)
+
+	# A new camp is a clearing; decorations appear as the settlement grows.
+	_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/tree_round.png", Vector2(190, 440), 1.35, 2)
+	_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/tree_round.png", Vector2(1340, 440), 1.35, 2)
+	if _building_level("house") >= 1:
+		_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/well.png", Vector2(780, 415), 0.90, 3)
+	if _settlement_stage() >= 1:
+		_add_village_sprite_prop("res://assets/world-packs/pixel-village-cc0/decor/bench.png", Vector2(210, 760), 0.90, 3)
+	if _building_level("walls") >= 2:
+		var flags_path := "res://assets/village/Flags_animation.png"
+		if ResourceLoader.exists(flags_path):
+			var flags: Texture2D = load(flags_path)
+			_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(260, 230), 1.0, 3)
+			_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(780, 230), 1.0, 3)
+			_add_atlas_prop(flags, Rect2(0, 0, 48, 48), Vector2(1300, 230), 1.0, 3)
 	_refresh_village_buildings()
 
 func _add_village_sprite_prop(texture_path: String, world_position: Vector2, scale_value: float, draw_layer: int) -> void:
@@ -500,7 +517,10 @@ func _add_village_sprite_prop(texture_path: String, world_position: Vector2, sca
 	decoration.scale = Vector2.ONE * scale_value
 	decoration.z_index = draw_layer
 	decoration.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	world_root.add_child(decoration)
+	if village_decor_root != null and is_instance_valid(village_decor_root):
+		village_decor_root.add_child(decoration)
+	else:
+		world_root.add_child(decoration)
 
 func _add_atlas_prop(texture: Texture2D, region: Rect2, world_position: Vector2, scale_value: float, draw_layer: int) -> void:
 	var atlas := AtlasTexture.new()
@@ -512,7 +532,10 @@ func _add_atlas_prop(texture: Texture2D, region: Rect2, world_position: Vector2,
 	prop.scale = Vector2.ONE * scale_value
 	prop.z_index = draw_layer
 	prop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	world_root.add_child(prop)
+	if village_decor_root != null and is_instance_valid(village_decor_root):
+		village_decor_root.add_child(prop)
+	else:
+		world_root.add_child(prop)
 
 func _add_npc(file_name: String, world_position: Vector2, title: String, cell_size: Vector2, scale_value: float, npc_id: String = "") -> void:
 	var path := "res://assets/npcs/" + file_name
@@ -533,10 +556,10 @@ func _add_npc(file_name: String, world_position: Vector2, title: String, cell_si
 		npc_interactions.append({"id": npc_id, "position": world_position})
 	var label := Label.new()
 	label.text = title
-	label.position = world_position + Vector2(-78, -60)
-	label.size = Vector2(156, 26)
+	label.position = world_position + Vector2(-70, -64)
+	label.size = Vector2(140, 20)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_font_size_override("font_size", 12)
 	label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.67))
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	label.add_theme_constant_override("shadow_offset_x", 1)
@@ -1335,14 +1358,25 @@ func _interact_nearby_npc() -> void:
 
 func _add_house_resident(resident_level: int) -> void:
 	var positions := {
-		1: Vector2(445, 850),
-		2: Vector2(900, 850),
-		3: Vector2(1240, 850)
+		1: Vector2(460, 760),
+		2: Vector2(1050, 760),
+		3: Vector2(1350, 760)
 	}
-	var names := {1: "ساكن جديد", 2: "حرفي جديد", 3: "مستكشف القرية"}
 	if resident_level < 1 or resident_level > 3:
 		return
-	_add_npc("Citizen1_Walk_without_shadow.png", positions[resident_level], names[resident_level], Vector2(32, 32), 1.5)
+	var sheet_path := "res://assets/npcs/Citizen1_Walk_without_shadow.png"
+	if not ResourceLoader.exists(sheet_path):
+		return
+	var atlas := AtlasTexture.new()
+	atlas.atlas = load(sheet_path) as Texture2D
+	atlas.region = Rect2(0, 0, 32, 32)
+	var resident := Sprite2D.new()
+	resident.texture = atlas
+	resident.position = positions[resident_level]
+	resident.scale = Vector2.ONE * 1.1
+	resident.z_index = 3
+	resident.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	world_root.add_child(resident)
 
 func _add_house_residents() -> void:
 	for resident_level in range(1, _building_level("house") + 1):
@@ -1422,13 +1456,10 @@ func _refresh_village_buildings() -> void:
 		container.add_child(visual)
 		var label := Label.new()
 		label.text = _building_name(building_id) + (" — مخطط" if current_level == 0 else " — مستوى %d" % current_level)
-		var label_offset := Vector2(-86, -93)
-		if position.y >= 500.0:
-			label_offset = Vector2(-86, -93)
-		label.position = position + label_offset
-		label.size = Vector2(172, 24)
+		label.position = position + Vector2(-82, 30)
+		label.size = Vector2(164, 22)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 12)
+		label.add_theme_font_size_override("font_size", 11)
 		label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.68))
 		label.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.02, 0.95))
 		label.add_theme_constant_override("shadow_offset_x", 1)
@@ -1447,7 +1478,7 @@ func _refresh_village_buildings() -> void:
 		world_root.add_child(fortifications)
 
 func _ensure_blacksmith_npc() -> void:
-	_ensure_service_npc("blacksmith", "Fighter2_Walk_without_shadow.png", Vector2(1230, 810), "حداد القرية")
+	_ensure_service_npc("blacksmith", "Fighter2_Walk_without_shadow.png", Vector2(1140, 840), "حداد القرية")
 
 func _ensure_service_npc(npc_id: String, file_name: String, position: Vector2, title: String) -> void:
 	for npc_data in npc_interactions:
@@ -1631,16 +1662,28 @@ func _build_or_upgrade_building(building_id: String) -> void:
 		else:
 			_add_fortification_collisions()
 	_refresh_village_buildings()
-	if building_id == "smithy":
+	if current_area == "village":
+		_add_village_architecture()
+	if building_id == "house":
+		if next_level == 1:
+			_ensure_service_npc("merchant", "Mage1_without_shadow.png", Vector2(300, 680), "التاجر الحكيم")
+			_ensure_service_npc("herbalist", "Citizen1_Walk_without_shadow.png", Vector2(340, 840), "جامع الأعشاب")
+		elif next_level == 2:
+			_ensure_service_npc("trainer", "Mage2_without_shadow.png", Vector2(540, 680), "معلمة السحر")
+			_ensure_service_npc("healer", "Mage3_without_shadow.png", Vector2(780, 680), "حارسة الشفاء")
+	elif building_id == "walls":
+		_ensure_service_npc("guard", "Fighter2_Walk_without_shadow.png", Vector2(180, 840), "حارس القرية")
+	elif building_id == "smithy":
 		_ensure_blacksmith_npc()
 	elif building_id == "guild":
-		_ensure_service_npc("guild_master", "Fighter2_Walk_without_shadow.png", Vector2(1450, 760), "رئيس النقابة")
+		_ensure_service_npc("adventurer", "Fighter2_Walk_without_shadow.png", Vector2(500, 840), "المغامر العائد")
+		_ensure_service_npc("guild_master", "Fighter2_Walk_without_shadow.png", Vector2(660, 840), "رئيس النقابة")
 	elif building_id == "market":
-		_ensure_service_npc("market_vendor", "Citizen1_Walk_without_shadow.png", Vector2(350, 810), "تاجر السوق")
+		_ensure_service_npc("market_vendor", "Citizen1_Walk_without_shadow.png", Vector2(820, 840), "تاجر السوق")
 	elif building_id == "warehouse":
-		_ensure_service_npc("warehouse_keeper", "Citizen1_Walk_without_shadow.png", Vector2(780, 810), "أمين المخزن")
+		_ensure_service_npc("warehouse_keeper", "Citizen1_Walk_without_shadow.png", Vector2(980, 840), "أمين المخزن")
 	elif building_id == "barracks":
-		_ensure_service_npc("barracks_captain", "Fighter2_Walk_without_shadow.png", Vector2(1280, 700), "قائد الثكنة")
+		_ensure_service_npc("barracks_captain", "Fighter2_Walk_without_shadow.png", Vector2(1400, 840), "قائد الثكنة")
 	_refresh_village_workers()
 	_apply_player_stats()
 	_attach_equipment_visual()
