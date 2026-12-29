@@ -78,3 +78,13 @@ Frost Highlands expansion validation:
 - Validate Godot 4.8 import/parse and headless main-scene startup. This is not a physical Android playtest and does not export an APK.
 
 Validation target commit: d42942dcded52277f6b4c8341bf9e4214a012011
+
+
+
+
+Clean-start survival settlement and collision validation:
+- A fresh game starts with zero gold, wood, stone, ore, crystals, herbs, potions, workers, soldiers and constructed buildings; the basic starter sword remains.
+- The first house requires 10 wood, 4 stone and 35 gold; collect resources in the forest and return to build it.
+- Settlement ranks derive from constructed buildings: camp, village, town and kingdom. The building panel shows the rank and next requirements.
+- Forest and dungeon collision strips match broken-wall tile segments and preserve intended openings; frozen pools receive collision footprints.
+- Validate Godot 4.8 import/parse and headless main scene startup. This does not replace physical Android testing.

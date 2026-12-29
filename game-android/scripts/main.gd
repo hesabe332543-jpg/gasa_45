@@ -49,12 +49,12 @@ var dungeon_quest_goal := 16
 var has_save := false
 var is_game_started := false
 
-var gold := 120
+var gold := 0
 var level := 1
 var experience := 0
-var skill_points := 2
-var health_potions := 2
-var mana_potions := 1
+var skill_points := 0
+var health_potions := 0
+var mana_potions := 0
 var arrows := 0
 var wood := 0
 var herbs := 0
@@ -164,7 +164,15 @@ func _process(delta: float) -> void:
 	if village_button != null:
 		village_button.visible = current_area != "village" and modal_root == null
 	if current_area == "village":
-		quest_label.text = "القرية الآمنة | تحدث مع السكان لقبول المهام"
+		match _settlement_stage():
+			0:
+				quest_label.text = "مخيم البداية: اجمع الخشب والحجر والذهب، ثم ابنِ أول بيت"
+			1:
+				quest_label.text = "قرية الوادي: وسّع المساكن وافتح المرافق"
+			2:
+				quest_label.text = "بلدة الوادي: طوّر السور والنقابة والثكنة"
+			_:
+				quest_label.text = "مملكة الوادي: طوّر الحصون والمباني ووسّع الحامية"
 	elif current_area == "forest" and enemies_defeated >= quest_goal and bosses_defeated < 1:
 		quest_label.text = "بقي حارس الأطلال! اهزم زعيم الغابة لفتح البوابة"
 	elif current_area == "forest" and enemies_defeated >= quest_goal and not near_portal:
@@ -411,17 +419,26 @@ func _add_world_collisions(area_name: String) -> void:
 		for building_id in BUILDING_IDS:
 			if _building_level(building_id) > 0 and building_id != "walls":
 				var building_position: Vector2 = BUILDING_POSITIONS[building_id]
-				_add_solid_rect(building_position + Vector2(0, -10), Vector2(96, 58))
+				_add_solid_rect(building_position + Vector2(0, -10), Vector2(112, 58))
 		if _building_level("walls") > 0:
 			_add_fortification_collisions()
 		return
-	_add_solid_rect(Vector2(21 * TILE_SIZE, 13 * TILE_SIZE), Vector2(32, 7 * TILE_SIZE))
-	_add_solid_rect(Vector2(25 * TILE_SIZE, 22 * TILE_SIZE), Vector2(8 * TILE_SIZE, 32))
-	_add_solid_rect(Vector2(36 * TILE_SIZE, 8 * TILE_SIZE), Vector2(32, 6 * TILE_SIZE))
+	# Collision strips match the broken wall tiles painted above and preserve
+	# the intended openings for the player and enemies.
+	_add_solid_rect(Vector2(480, 400), Vector2(64, 32))
+	_add_solid_rect(Vector2(624, 400), Vector2(96, 32))
+	_add_solid_rect(Vector2(688, 432), Vector2(32, 96))
+	_add_solid_rect(Vector2(688, 576), Vector2(32, 64))
+	_add_solid_rect(Vector2(992, 720), Vector2(128, 32))
+	_add_solid_rect(Vector2(1136, 720), Vector2(96, 32))
+	_add_solid_rect(Vector2(1168, 256), Vector2(32, 192))
 	if area_name == "forest":
-		_add_solid_rect(Vector2(26.5 * TILE_SIZE, 8.5 * TILE_SIZE), Vector2(5 * TILE_SIZE, 3 * TILE_SIZE))
-	else:
-		_add_solid_rect(Vector2(23.5 * TILE_SIZE, 19.5 * TILE_SIZE), Vector2(4 * TILE_SIZE, 3 * TILE_SIZE))
+		_add_solid_rect(Vector2(848, 272), Vector2(160, 96))
+	elif area_name == "dungeon":
+		_add_solid_rect(Vector2(768, 624), Vector2(128, 96))
+	elif area_name == "highlands":
+		_add_solid_rect(Vector2(944, 256), Vector2(160, 128))
+		_add_solid_rect(Vector2(288, 720), Vector2(128, 96))
 
 func _add_solid_rect(center: Vector2, size: Vector2) -> void:
 	var body := StaticBody2D.new()
@@ -1216,7 +1233,7 @@ func _show_panel(kind: String) -> void:
 
 	match kind:
 		"home":
-			_add_ui_button(body, "ابدأ مغامرة جديدة", Callable(self, "_new_game"), Vector2(0, 48))
+			_add_ui_button(body, "ابدأ من الصفر", Callable(self, "_new_game"), Vector2(0, 48))
 			var continue_button := _add_ui_button(body, "متابعة الرحلة المحفوظة", Callable(self, "_continue_game"), Vector2(0, 44))
 			continue_button.disabled = not has_save
 			_add_ui_button(body, "المتجر والمهارات", Callable(self, "_show_shop"), Vector2(0, 44))
@@ -1330,6 +1347,41 @@ func _add_house_resident(resident_level: int) -> void:
 func _add_house_residents() -> void:
 	for resident_level in range(1, _building_level("house") + 1):
 		_add_house_resident(resident_level)
+
+func _settlement_built_count() -> int:
+	var built_count := 0
+	for building_id in BUILDING_IDS:
+		if _building_level(building_id) > 0:
+			built_count += 1
+	return built_count
+
+func _settlement_stage() -> int:
+	var built_count := _settlement_built_count()
+	if _building_level("house") >= 3 and _building_level("walls") >= 3 and _building_level("guild") >= 2 and _building_level("barracks") >= 2 and built_count >= 9:
+		return 3
+	if _building_level("house") >= 2 and _building_level("walls") >= 1 and built_count >= 6:
+		return 2
+	if _building_level("house") >= 1 and built_count >= 3:
+		return 1
+	return 0
+
+func _settlement_stage_name() -> String:
+	match _settlement_stage():
+		0: return "مخيم"
+		1: return "قرية"
+		2: return "بلدة"
+		_: return "مملكة"
+
+func _settlement_next_goal() -> String:
+	match _settlement_stage():
+		0:
+			return "البداية: اجمع 10 خشب و4 حجر و35 ذهب، ثم ابنِ أول بيت."
+		1:
+			return "هدف القرية: ابنِ 3 مبانٍ، ثم طوّر البيت إلى 2 وابنِ 6 مبانٍ والسور الأول."
+		2:
+			return "هدف المملكة: البيت 3، السور 3، النقابة 2، الثكنة 2، وتسعة مبانٍ مشيّدة."
+		_:
+			return "أصبحت مملكة الوادي قائمة. واصل ترقية المباني والعمال والحامية."
 
 func _building_level(building_id: String) -> int:
 	return int(village_buildings.get(building_id, 0))
@@ -1501,6 +1553,16 @@ func _pay_cost(cost: Dictionary) -> void:
 			"gold": gold -= amount
 
 func _building_unlock_reason(building_id: String, next_level: int) -> String:
+	if building_id == "house" and next_level == 2 and _settlement_stage() < 1:
+		return "يتطلب رتبة قرية: ابنِ البيت الأول ومبنيين آخرين"
+	if building_id == "house" and next_level == 3 and _settlement_stage() < 2:
+		return "يتطلب رتبة بلدة قبل توسعة البيت الأخيرة"
+	if building_id == "walls" and next_level >= 2 and _settlement_stage() < 2:
+		return "يتطلب رتبة بلدة قبل ترقية السور إلى هذا المستوى"
+	if building_id == "guild" and next_level >= 2 and _settlement_stage() < 1:
+		return "يتطلب رتبة قرية قبل توسعة النقابة"
+	if building_id == "barracks" and next_level >= 2 and _settlement_stage() < 2:
+		return "يتطلب رتبة بلدة قبل توسعة الثكنة"
 	if building_id == "smithy" and _building_level("quarry") < next_level:
 		return "يتطلب مقلع الحجارة مستوى %d" % next_level
 	if building_id == "iron_mine" and _building_level("quarry") < 1:
@@ -1521,8 +1583,10 @@ func _building_unlock_reason(building_id: String, next_level: int) -> String:
 	return ""
 
 func _add_building_menu(parent: VBoxContainer) -> void:
+	parent.add_child(_make_label("رتبة المستوطنة: " + _settlement_stage_name() + " — مبانٍ مشيّدة %d / %d" % [_settlement_built_count(), BUILDING_IDS.size()], 16, Color(1.0, 0.86, 0.52)))
+	parent.add_child(_make_label(_settlement_next_goal(), 12, Color(0.82, 0.93, 0.82)))
 	parent.add_child(_make_label("المخزون: خشب %d | حجر %d | حديد %d | بلورات %d | ذهب %d" % [wood, stone, ore, crystals, gold], 14, Color(0.93, 0.85, 0.66)))
-	parent.add_child(_make_label("المخططات متاحة مجانًا؛ تدفع فقط مواد البناء وأجرة العمال.", 12, Color(0.79, 0.91, 0.81)))
+	parent.add_child(_make_label("المخططات مجانية؛ اجمع الموارد وادفع تكلفة البناء والترقية فقط.", 12, Color(0.79, 0.91, 0.81)))
 	for building_id in BUILDING_IDS:
 		var current_level := _building_level(building_id)
 		var next_level := current_level + 1
@@ -1543,6 +1607,7 @@ func _add_building_menu(parent: VBoxContainer) -> void:
 func _build_or_upgrade_building(building_id: String) -> void:
 	if building_id not in BUILDING_IDS:
 		return
+	var previous_rank := _settlement_stage()
 	var previous_level := _building_level(building_id)
 	var next_level := previous_level + 1
 	if next_level > 3:
@@ -1560,9 +1625,10 @@ func _build_or_upgrade_building(building_id: String) -> void:
 	if building_id == "house":
 		_add_house_resident(next_level)
 	if previous_level == 0 and current_area == "village":
-		var plot_position: Vector2 = BUILDING_POSITIONS[building_id]
-		_add_solid_rect(plot_position + Vector2(0, -10), Vector2(96, 58))
-		if building_id == "walls":
+		if building_id != "walls":
+			var plot_position: Vector2 = BUILDING_POSITIONS[building_id]
+			_add_solid_rect(plot_position + Vector2(0, -10), Vector2(112, 58))
+		else:
 			_add_fortification_collisions()
 	_refresh_village_buildings()
 	if building_id == "smithy":
@@ -1579,6 +1645,8 @@ func _build_or_upgrade_building(building_id: String) -> void:
 	_apply_player_stats()
 	_attach_equipment_visual()
 	_save_game(false)
+	if _settlement_stage() > previous_rank:
+		_show_toast("تطورت مستوطنتك! أصبحت رتبتها: " + _settlement_stage_name())
 	_show_panel("buildings")
 
 func _storage_capacity() -> int:
@@ -1937,11 +2005,11 @@ func _npc_dialogue(npc_id: String) -> String:
 		"barracks_captain": return "ندرب الحراس ونجهزهم للرحلات. جنودك سيتبعونك ويساندونك في القتال."
 		"trainer": return "تعلّم التحكم بالمانا وافتح مهارات جديدة كلما ارتفع مستواك."
 		"healer": return "أستطيع تضميد جراحك واستعادة جزء من المانا مقابل 15 قطعة ذهب."
-		"guide": return "الغابة خطرة، لكن طريق الأطلال يبدأ من هناك. خذ جرعاتك قبل الرحيل."
+		"guide": return "الموارد الأولى تنتظرك في الغابة. اجمع الخشب والحجر والحديد والذهب ثم عد لبناء أول بيت."
 		"guard": return "وحوش الغابة تقترب من الطريق. ساعدني في إبعاد خمسة منها."
 		"herbalist": return "أحتاج أربعة أعشاب طبية من أطراف الغابة لأجهز علاجاً للسكان."
 		"adventurer": return "عدت من الزنزانة. أحضر لي خمسة خامات من مناجم الغابة وسأكافئك."
-		"builder": return "نقدر أن نبني القرية ونطوّرها. اجمع الخشب والحجر وخام الحديد، واختر المخطط الذي تريد بناءه."
+		"builder": return "هذا المكان مخيم خالٍ. افتح مخططات البناء، واجمع المواد بنفسك، ثم ابنِ البيت الأول. بعده تستطيع تطوير القرية إلى بلدة ثم مملكة."
 		"blacksmith": return "أصنع السيوف والأقواس والرماح والدروع. أستطيع تطوير كل سلاح حتى ثلاثة مستويات وصناعة حزم السهام لك."
 	return "مرحباً بك في قرية الوادي."
 
@@ -2061,7 +2129,7 @@ func _claim_side_quest(quest_id: String) -> void:
 
 func _panel_subtitle(kind: String) -> String:
 	match kind:
-		"home": return "ابدأ من قرية الوادي، ثم استكشف الغابة والزنزانة وقمم الصقيع."
+		"home": return "ابدأ من مخيم خالٍ، اجمع الموارد في الغابة، وابنِ بيتك ثم طوّر القرية حتى تصبح مملكة."
 		"shop": return "اشتر جرعات ومعدات أفضل من التاجر الموجود في القرية."
 		"market": return "بيع الموارد الزائدة للسكان مقابل الذهب. الأسعار ثابتة وتظهر قبل البيع."
 		"guild_shop": return "متجر متخصص لتجنيد المقاتلين وشراء أختام القوة النادرة."
@@ -2105,12 +2173,12 @@ func _revive_at_village() -> void:
 	_save_game()
 
 func _new_game() -> void:
-	gold = 120
+	gold = 0
 	level = 1
 	experience = 0
-	skill_points = 2
-	health_potions = 2
-	mana_potions = 1
+	skill_points = 0
+	health_potions = 0
+	mana_potions = 0
 	wood = 0
 	stone = 0
 	arrows = 0
@@ -2118,7 +2186,7 @@ func _new_game() -> void:
 	ore = 0
 	crystals = 0
 	armor_tier = 0
-	village_buildings = {"house": 1, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
+	village_buildings = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
 	workers_by_job = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
 	production_timer = 0.0
 	soldiers = 0
