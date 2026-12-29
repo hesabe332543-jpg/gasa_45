@@ -123,7 +123,7 @@ func _incoming_danger_direction() -> Vector2:
 					var segment_weight := clampf((global_position - start_position).dot(danger_segment) / segment_length_squared, 0.0, 1.0)
 					closest_danger_point = start_position + danger_segment * segment_weight
 		var danger_distance := global_position.distance_to(closest_danger_point)
-		var danger_width := 18.0 if kind in ["stag_charge", "bat_dive"] else radius + 12.0
+		var danger_width := radius + 12.0
 		if danger_distance <= danger_width:
 			var away: Vector2 = global_position - closest_danger_point
 			if away.length_squared() <= 0.001:

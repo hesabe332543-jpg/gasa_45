@@ -63,3 +63,5 @@ Creature-specific tactics:
 - Confirm all four special attacks telegraph their danger area and can damage allies without affecting hostile units.
 
 - Confirm bat and stag line-dash evasions use nearest-point escape vectors; ghost blink ends behind the marked target.
+
+- Ensure soldiers dodge the full damage width of marked stag and bat dive lanes.
