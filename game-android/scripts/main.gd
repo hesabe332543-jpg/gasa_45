@@ -67,6 +67,7 @@ var weapon_levels: Dictionary = {"sword": 1, "bow": 0, "spear": 0}
 var equipped_weapon := "sword"
 var village_buildings: Dictionary = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
 var workers_by_job: Dictionary = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
+var idle_workers := 0
 var production_timer := 0.0
 var production_storage_warning_shown := false
 var soldiers := 0
@@ -1761,11 +1762,10 @@ func _worker_job_label(job_id: String) -> String:
 	return "موقع العمل"
 
 func _worker_count_total() -> int:
-	var total := 0
+	var total := maxi(0, idle_workers)
 	for job_id in WORKER_JOBS:
 		total += maxi(0, int(workers_by_job.get(job_id, 0)))
 	return total
-
 func _worker_population_capacity() -> int:
 	# Each house level provides beds and basic living space for three workers.
 	return _building_level("house") * 3
@@ -1775,6 +1775,7 @@ func _add_workforce_menu(parent: VBoxContainer) -> void:
 	var population_capacity := _worker_population_capacity()
 	var stored_units := _stored_resource_units()
 	parent.add_child(_make_label("العمال: %d / %d من سعة المساكن" % [total_workers, population_capacity], 15, Color(1.0, 0.86, 0.52)))
+	parent.add_child(_make_label("عمال متاحون للنقل: %d" % idle_workers, 13, Color(0.86, 0.90, 0.78)))
 	parent.add_child(_make_label("المخزن: %d / %d وحدة — المتاح %d" % [stored_units, _storage_capacity(), maxi(0, _storage_capacity() - stored_units)], 13, Color(0.86, 0.90, 0.78)))
 	parent.add_child(_make_label("الإنتاج يتكرر كل 30 ثانية أثناء اللعب. يمكنك نقل العمال بين المرافق بحسب حاجتك للموارد.", 13, Color(0.94, 0.85, 0.66)))
 	for job_id in WORKER_JOBS:
@@ -1786,11 +1787,14 @@ func _add_workforce_menu(parent: VBoxContainer) -> void:
 		var output_amount := count * (1 + building_level) if building_level > 0 else 0
 		parent.add_child(_make_label("%s: %d / %d عامل" % [_worker_job_label(job_id), count, capacity], 13, Color(0.81, 0.90, 0.78)))
 		if building_level > 0:
-			parent.add_child(_make_label("الإنتاج الحالي: %d %s كل 30 ثانية" % [output_amount, _resource_arabic_name(output_id)] if count > 0 else "الإنتاج: وظّف عاملًا لتشغيل هذا المرفق", 11, Color(0.76, 0.86, 0.74)))
+			var production_text := "الإنتاج الحالي: %d %s كل 30 ثانية" % [output_amount, _resource_arabic_name(output_id)] if count > 0 else "الإنتاج: وظّف عاملًا لتشغيل هذا المرفق"
+			parent.add_child(_make_label(production_text, 11, Color(0.76, 0.86, 0.74)))
 		else:
 			parent.add_child(_make_label("ابنِ هذا المرفق أولًا لفتح وظائفه.", 11, Color(0.75, 0.82, 0.73)))
-		var hire_button := _add_ui_button(parent, "توظيف عامل — %d ذهب و2 خشب" % price, Callable(self, "_hire_worker").bind(job_id), Vector2(0, 40))
-		hire_button.disabled = building_level <= 0 or count >= capacity or total_workers >= population_capacity or not _can_afford_cost({"gold": price, "wood": 2})
+		var hire_title := "تعيين عامل متاح" if idle_workers > 0 else "توظيف عامل — %d ذهب و2 خشب" % price
+		var can_pay := idle_workers > 0 or _can_afford_cost({"gold": price, "wood": 2})
+		var hire_button := _add_ui_button(parent, hire_title, Callable(self, "_hire_worker").bind(job_id), Vector2(0, 40))
+		hire_button.disabled = building_level <= 0 or count >= capacity or total_workers >= population_capacity or not can_pay
 		var dismiss_button := _add_ui_button(parent, "نقل عامل من هذا المرفق", Callable(self, "_dismiss_worker").bind(job_id), Vector2(0, 36))
 		dismiss_button.disabled = count <= 0
 func _hire_worker(job_id: String) -> void:
@@ -1807,17 +1811,19 @@ func _hire_worker(job_id: String) -> void:
 	if building_level <= 0 or count >= building_level * 2:
 		_show_toast("طوّر مبنى العمل أولًا لتوفير مكان للعامل")
 		return
-	var cost := {"gold": 45 + count * 18, "wood": 2}
-	if not _can_afford_cost(cost):
-		_show_toast("تحتاج ذهبًا وخشبين لتوظيف عامل")
-		return
-	_pay_cost(cost)
+	if idle_workers > 0:
+		idle_workers -= 1
+	else:
+		var cost := {"gold": 45 + count * 18, "wood": 2}
+		if not _can_afford_cost(cost):
+			_show_toast("تحتاج ذهبًا وخشبين لتوظيف عامل جديد")
+			return
+		_pay_cost(cost)
 	workers_by_job[job_id] = count + 1
 	_refresh_village_workers()
 	_save_game(false)
-	_show_toast("تم توظيف عامل في " + _worker_job_label(job_id))
+	_show_toast("تم تعيين العامل في " + _worker_job_label(job_id))
 	_show_panel("buildings")
-
 func _dismiss_worker(job_id: String) -> void:
 	if job_id not in WORKER_JOBS:
 		return
@@ -1825,11 +1831,11 @@ func _dismiss_worker(job_id: String) -> void:
 	if count <= 0:
 		return
 	workers_by_job[job_id] = count - 1
+	idle_workers += 1
 	_refresh_village_workers()
 	_save_game(false)
-	_show_toast("أصبح لديك عامل متاح لتوظيفه في مرفق آخر")
+	_show_toast("أصبح العامل متاحًا لنقله إلى مرفق آخر دون تكلفة")
 	_show_panel("buildings")
-
 func _refresh_village_workers() -> void:
 	if world_root == null or not is_instance_valid(world_root):
 		return
@@ -2291,6 +2297,7 @@ func _new_game() -> void:
 	armor_tier = 0
 	village_buildings = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
 	workers_by_job = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
+	idle_workers = 0
 	production_timer = 0.0
 	soldiers = 0
 	guild_rune_owned = false
@@ -2624,6 +2631,7 @@ func _save_game(show_feedback: bool = true) -> void:
 		"weapon_levels": weapon_levels.duplicate(true),
 		"equipped_weapon": equipped_weapon,
 		"workers_by_job": workers_by_job.duplicate(true),
+		"idle_workers": idle_workers,
 		"production_timer": production_timer,
 		"soldiers": soldiers,
 		"guild_rune_owned": guild_rune_owned,
@@ -2703,6 +2711,7 @@ func _load_game() -> void:
 		var accepted_workers := mini(int(saved_workers.get(job_id, 0)), mini(mine_capacity, remaining_worker_beds))
 		workers_by_job[job_id] = maxi(0, accepted_workers)
 		remaining_worker_beds = maxi(0, remaining_worker_beds - workers_by_job[job_id])
+	idle_workers = clampi(int(data.get("idle_workers", 0)), 0, remaining_worker_beds)
 	production_timer = clampf(float(data.get("production_timer", 0.0)), 0.0, PRODUCTION_INTERVAL)
 	soldiers = clampi(int(data.get("soldiers", 0)), 0, 6)
 	guild_rune_owned = bool(data.get("guild_rune_owned", false))
