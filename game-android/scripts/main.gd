@@ -1480,11 +1480,11 @@ func _refresh_village_buildings() -> void:
 func _ensure_blacksmith_npc() -> void:
 	_ensure_service_npc("blacksmith", "Fighter2_Walk_without_shadow.png", Vector2(1140, 840), "حداد القرية")
 
-func _ensure_service_npc(npc_id: String, file_name: String, position: Vector2, title: String) -> void:
+func _ensure_service_npc(npc_id: String, file_name: String, position: Vector2, title: String, cell_size: Vector2 = Vector2(32, 32), scale_value: float = 1.5) -> void:
 	for npc_data in npc_interactions:
 		if String(npc_data.get("id", "")) == npc_id:
 			return
-	_add_npc(file_name, position, title, Vector2(32, 32), 1.5, npc_id)
+	_add_npc(file_name, position, title, cell_size, scale_value, npc_id)
 
 func _open_buildings_panel() -> void:
 	_show_panel("buildings")
@@ -1666,11 +1666,11 @@ func _build_or_upgrade_building(building_id: String) -> void:
 		_add_village_architecture()
 	if building_id == "house":
 		if next_level == 1:
-			_ensure_service_npc("merchant", "Mage1_without_shadow.png", Vector2(300, 680), "التاجر الحكيم")
+			_ensure_service_npc("merchant", "Mage1_without_shadow.png", Vector2(300, 680), "التاجر الحكيم", Vector2(64, 52), 1.25)
 			_ensure_service_npc("herbalist", "Citizen1_Walk_without_shadow.png", Vector2(340, 840), "جامع الأعشاب")
 		elif next_level == 2:
-			_ensure_service_npc("trainer", "Mage2_without_shadow.png", Vector2(540, 680), "معلمة السحر")
-			_ensure_service_npc("healer", "Mage3_without_shadow.png", Vector2(780, 680), "حارسة الشفاء")
+			_ensure_service_npc("trainer", "Mage2_without_shadow.png", Vector2(540, 680), "معلمة السحر", Vector2(64, 52), 1.25)
+			_ensure_service_npc("healer", "Mage3_without_shadow.png", Vector2(780, 680), "حارسة الشفاء", Vector2(64, 52), 1.25)
 	elif building_id == "walls":
 		_ensure_service_npc("guard", "Fighter2_Walk_without_shadow.png", Vector2(180, 840), "حارس القرية")
 	elif building_id == "smithy":
