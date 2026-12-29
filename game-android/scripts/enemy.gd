@@ -328,11 +328,6 @@ func _physics_process(delta: float) -> void:
 	attack_timer = maxf(0.0, attack_timer - delta)
 	hurt_timer = maxf(0.0, hurt_timer - delta)
 
-	if target == null or not is_instance_valid(target):
-		velocity = Vector2.ZERO
-		_play_state("idle")
-		return
-
 	_retarget_ally()
 	if target == null or not is_instance_valid(target):
 		velocity = Vector2.ZERO
@@ -591,7 +586,8 @@ func _retarget_ally() -> void:
 
 	if best_candidate == null:
 		return
-	if target == null or not is_instance_valid(target) or current_distance > aggro_range + 60.0:
+	var current_target_dead := target != null and is_instance_valid(target) and bool(target.get("is_dead"))
+	if target == null or not is_instance_valid(target) or current_target_dead or current_distance > aggro_range + 60.0:
 		target = best_candidate
 	elif best_candidate != target and best_score + 28.0 < current_distance:
 		target = best_candidate
