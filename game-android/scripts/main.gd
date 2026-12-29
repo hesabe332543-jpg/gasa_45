@@ -68,6 +68,7 @@ var equipped_weapon := "sword"
 var village_buildings: Dictionary = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
 var workers_by_job: Dictionary = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
 var production_timer := 0.0
+var production_storage_warning_shown := false
 var soldiers := 0
 var guild_rune_owned := false
 var pending_respawns: Array[Dictionary] = []
@@ -1719,21 +1720,38 @@ func _process_resource_production(delta: float) -> void:
 		return
 	production_timer = fposmod(production_timer, PRODUCTION_INTERVAL)
 	var gained := PackedStringArray()
+	var has_working_staff := false
 	for job_id in WORKER_JOBS:
 		var worker_count := int(workers_by_job.get(job_id, 0))
 		var building_level := _building_level(job_id)
 		if worker_count <= 0 or building_level <= 0:
 			continue
+		has_working_staff = true
+		var resource_id := _worker_output_resource(job_id)
+		if resource_id == "":
+			continue
 		var amount := worker_count * (1 + building_level)
-		var resource_id := "wood" if job_id == "lumbermill" else ("ore" if job_id == "iron_mine" else "stone")
 		var accepted := _deposit_resource(resource_id, amount)
 		if accepted > 0:
 			gained.append("%d %s" % [accepted, _resource_arabic_name(resource_id)])
 	if not gained.is_empty():
+		production_storage_warning_shown = false
 		_show_toast("جمع العمال: " + "، ".join(gained))
 		_update_hud()
 		_save_game(false)
+	elif has_working_staff and _stored_resource_units() >= _storage_capacity():
+		if not production_storage_warning_shown:
+			_show_toast("المخزن ممتلئ؛ وسّعه أو بع بعض الموارد ليستأنف العمال الإنتاج")
+			production_storage_warning_shown = true
+	else:
+		production_storage_warning_shown = false
 
+func _worker_output_resource(job_id: String) -> String:
+	match job_id:
+		"lumbermill": return "wood"
+		"quarry", "stone_mine": return "stone"
+		"iron_mine": return "ore"
+	return ""
 func _worker_job_label(job_id: String) -> String:
 	match job_id:
 		"lumbermill": return "منشرة الأخشاب"
@@ -1755,21 +1773,26 @@ func _worker_population_capacity() -> int:
 func _add_workforce_menu(parent: VBoxContainer) -> void:
 	var total_workers := _worker_count_total()
 	var population_capacity := _worker_population_capacity()
+	var stored_units := _stored_resource_units()
 	parent.add_child(_make_label("العمال: %d / %d من سعة المساكن" % [total_workers, population_capacity], 15, Color(1.0, 0.86, 0.52)))
-	parent.add_child(_make_label("كل عامل يجمع موارد تلقائيًا كل 30 ثانية أثناء اللعب. طوّر البيت لزيادة عدد العمال الممكن توظيفهم.", 13, Color(0.94, 0.85, 0.66)))
+	parent.add_child(_make_label("المخزن: %d / %d وحدة — المتاح %d" % [stored_units, _storage_capacity(), maxi(0, _storage_capacity() - stored_units)], 13, Color(0.86, 0.90, 0.78)))
+	parent.add_child(_make_label("الإنتاج يتكرر كل 30 ثانية أثناء اللعب. يمكنك نقل العمال بين المرافق بحسب حاجتك للموارد.", 13, Color(0.94, 0.85, 0.66)))
 	for job_id in WORKER_JOBS:
 		var building_level := _building_level(job_id)
 		var count := int(workers_by_job.get(job_id, 0))
 		var capacity := building_level * 2
 		var price := 45 + count * 18
+		var output_id := _worker_output_resource(job_id)
+		var output_amount := count * (1 + building_level) if building_level > 0 else 0
 		parent.add_child(_make_label("%s: %d / %d عامل" % [_worker_job_label(job_id), count, capacity], 13, Color(0.81, 0.90, 0.78)))
-		var button := _add_ui_button(parent, "توظيف عامل — %d ذهب و2 خشب" % price, Callable(self, "_hire_worker").bind(job_id), Vector2(0, 40))
-		button.disabled = building_level <= 0 or count >= capacity or total_workers >= population_capacity or not _can_afford_cost({"gold": price, "wood": 2})
-		if building_level <= 0:
+		if building_level > 0:
+			parent.add_child(_make_label("الإنتاج الحالي: %d %s كل 30 ثانية" % [output_amount, _resource_arabic_name(output_id)] if count > 0 else "الإنتاج: وظّف عاملًا لتشغيل هذا المرفق", 11, Color(0.76, 0.86, 0.74)))
+		else:
 			parent.add_child(_make_label("ابنِ هذا المرفق أولًا لفتح وظائفه.", 11, Color(0.75, 0.82, 0.73)))
-		elif total_workers >= population_capacity:
-			parent.add_child(_make_label("لا توجد مساكن شاغرة؛ طوّر البيت لزيادة سعة العمال.", 11, Color(0.92, 0.72, 0.58)))
-
+		var hire_button := _add_ui_button(parent, "توظيف عامل — %d ذهب و2 خشب" % price, Callable(self, "_hire_worker").bind(job_id), Vector2(0, 40))
+		hire_button.disabled = building_level <= 0 or count >= capacity or total_workers >= population_capacity or not _can_afford_cost({"gold": price, "wood": 2})
+		var dismiss_button := _add_ui_button(parent, "نقل عامل من هذا المرفق", Callable(self, "_dismiss_worker").bind(job_id), Vector2(0, 36))
+		dismiss_button.disabled = count <= 0
 func _hire_worker(job_id: String) -> void:
 	if job_id not in WORKER_JOBS:
 		return
@@ -1793,6 +1816,18 @@ func _hire_worker(job_id: String) -> void:
 	_refresh_village_workers()
 	_save_game(false)
 	_show_toast("تم توظيف عامل في " + _worker_job_label(job_id))
+	_show_panel("buildings")
+
+func _dismiss_worker(job_id: String) -> void:
+	if job_id not in WORKER_JOBS:
+		return
+	var count := int(workers_by_job.get(job_id, 0))
+	if count <= 0:
+		return
+	workers_by_job[job_id] = count - 1
+	_refresh_village_workers()
+	_save_game(false)
+	_show_toast("أصبح لديك عامل متاح لتوظيفه في مرفق آخر")
 	_show_panel("buildings")
 
 func _refresh_village_workers() -> void:
