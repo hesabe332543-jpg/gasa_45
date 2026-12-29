@@ -2056,8 +2056,12 @@ func _travel_to_forest() -> void:
 	_save_game()
 
 func _attack_button() -> void:
-	if player != null:
-		player.try_attack()
+	if player == null:
+		return
+	if equipped_weapon == "bow" and arrows <= 0:
+		_show_toast("انتهت السهام! اصنع حزمة جديدة عند الحداد.")
+		return
+	player.try_attack(equipped_weapon)
 
 func _cast_fireball() -> void:
 	if player == null or not unlocked_skills.has("fireball") or fireball_cooldown > 0.0:
@@ -2261,7 +2265,7 @@ func _update_hud() -> void:
 		return
 	hp_label.text = "❤️ %d/%d" % [player.health, player.max_health]
 	mana_label.text = "✦ %d/%d" % [player.mana, player.max_mana]
-	gold_label.text = "◈ %d" % gold
+	gold_label.text = "◈ %d   |   سهام %d" % [gold, arrows]
 	level_label.text = "المستوى %d  •  XP %d" % [level, experience]
 	if fireball_button != null:
 		fireball_button.disabled = not unlocked_skills.has("fireball")

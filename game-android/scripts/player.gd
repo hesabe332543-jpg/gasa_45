@@ -122,11 +122,12 @@ func _play(action: String) -> void:
 			sprite.play(animation_name)
 	sprite.flip_h = facing == "left"
 
-func try_attack() -> void:
+func try_attack(weapon_type: String = "sword") -> void:
 	if is_dead or attack_timer > 0.0:
 		return
 	attack_timer = 0.42
-	_play("attack")
+	# Keep the bow steady while the projectile is released; melee weapons use the swing clip.
+	_play("idle" if weapon_type == "bow" else "attack")
 	attack_started.emit()
 
 func receive_damage(amount: int) -> void:
