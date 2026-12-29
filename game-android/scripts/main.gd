@@ -1270,6 +1270,18 @@ func _add_ui_button(parent: Node, text_value: String, callback: Callable, button
 	parent.add_child(button)
 	return button
 
+func _toggle_resource_panel() -> void:
+	if resource_panel == null:
+		return
+	if modal_root != null:
+		resource_panel.visible = false
+		return
+	resource_panel.visible = not resource_panel.visible
+
+func _save_game_with_feedback() -> void:
+	_save_game(false)
+	_show_toast("تم حفظ تقدمك بنجاح")
+
 func _show_panel(kind: String) -> void:
 	if resource_panel != null:
 		resource_panel.visible = false
@@ -2697,6 +2709,7 @@ func _show_toast(message: String) -> void:
 	toast_label.text = message
 	toast_timer = 2.6
 	toast_panel.visible = true
+
 func _update_hud() -> void:
 	if hp_label == null or player == null or not is_instance_valid(player):
 		return
