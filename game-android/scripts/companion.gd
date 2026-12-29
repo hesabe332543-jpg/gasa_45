@@ -1,21 +1,31 @@
 extends CharacterBody2D
 
+signal fallen(companion_index: int)
+
 var leader: Node2D
 var companion_index := 0
 var attack_power := 8
 var attack_cooldown := 0.0
 var move_speed := 128.0
+var max_health := 72
+var health := 72
+var is_dead := false
 var sprite: AnimatedSprite2D
 
 func configure(leader_node: Node2D, index: int, damage: int) -> void:
 	leader = leader_node
 	companion_index = index
 	attack_power = maxi(1, damage)
+	max_health = 72 + maxi(0, damage - 8) * 2
+	health = max_health
 
 func _ready() -> void:
+	add_to_group("allied_units")
+	add_to_group("companions")
 	collision_layer = 0
 	collision_mask = 0
 	_build_guard_animation()
+	queue_redraw()
 
 func _build_guard_animation() -> void:
 	var sheet_path := "res://assets/npcs/Fighter2_Walk_without_shadow.png"
@@ -45,6 +55,9 @@ func _build_guard_animation() -> void:
 	add_child(sprite)
 
 func _physics_process(delta: float) -> void:
+	if is_dead:
+		velocity = Vector2.ZERO
+		return
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	if leader == null or not is_instance_valid(leader):
 		velocity = Vector2.ZERO
@@ -87,6 +100,16 @@ func _nearest_enemy() -> Node2D:
 			nearest = candidate as Node2D
 	return nearest
 
+func receive_damage(amount: int) -> void:
+	if is_dead or amount <= 0:
+		return
+	health = maxi(0, health - amount)
+	queue_redraw()
+	if health <= 0:
+		is_dead = true
+		fallen.emit(companion_index)
+		queue_free()
+
 func _move_in_direction(direction: Vector2, delta: float) -> void:
 	global_position += direction * move_speed * delta
 	if sprite == null:
@@ -97,3 +120,10 @@ func _move_in_direction(direction: Vector2, delta: float) -> void:
 	else:
 		sprite.flip_h = false
 		sprite.play("walk_down" if direction.y > 0.0 else "walk_up")
+
+func _draw() -> void:
+	if health >= max_health or is_dead:
+		return
+	var width := 25.0
+	draw_rect(Rect2(-width * 0.5, -38.0, width, 4.0), Color(0.08, 0.08, 0.08, 0.9), true)
+	draw_rect(Rect2(-width * 0.5 + 1.0, -37.0, (width - 2.0) * float(health) / float(max_health), 2.0), Color(0.26, 0.82, 0.42), true)

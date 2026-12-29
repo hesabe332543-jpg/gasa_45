@@ -799,6 +799,12 @@ func _on_player_attack() -> void:
 		_spawn_visual_fx("hit_spark", closest_enemy.global_position, 5, 0.045, 1.10)
 		closest_enemy.take_damage(player.attack_power)
 
+func _on_companion_fallen(_companion_index: int) -> void:
+	soldiers = maxi(0, soldiers - 1)
+	_update_hud()
+	_save_game(false)
+	_show_toast("سقط أحد مقاتليك في المعركة. درّب بديلًا في الثكنة.")
+
 func _on_player_died() -> void:
 	_save_game()
 	_show_panel("defeat")
@@ -1555,6 +1561,7 @@ func _spawn_battle_companions() -> void:
 		companion.call("configure", player, index, 8 + level + _building_level("barracks"))
 		companion.z_index = 4
 		companion.position = player.position + Vector2(-34 + index * 13, 38 + (index % 2) * 16)
+		companion.connect("fallen", Callable(self, "_on_companion_fallen"))
 		world_root.add_child(companion)
 
 func _add_fortification_collisions() -> void:

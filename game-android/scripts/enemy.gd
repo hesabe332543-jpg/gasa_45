@@ -8,6 +8,7 @@ signal defeated(gold_reward: int, xp_reward: int, death_position: Vector2)
 var creature_id := "goblin"
 var pack_id := "voxel-dungeon"
 var target: Node2D
+var attack_target: Node2D
 var max_health := 42
 var health := 42
 var move_speed := 54.0
@@ -30,8 +31,11 @@ var patrol_target := Vector2.ZERO
 var is_boss := false
 var is_dead := false
 var is_enraged := false
+var boss_phase := 1
 var boss_attack_count := 0
+var attack_sequence_count := 0
 var special_attack_kind := ""
+var special_attack_origin := Vector2.ZERO
 var special_attack_position := Vector2.ZERO
 var special_attack_radius := 0.0
 var special_attack_damage := 0
@@ -58,8 +62,12 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 	target = player_target
 	is_boss = boss
 	is_enraged = false
+	boss_phase = 1
 	boss_attack_count = 0
+	attack_sequence_count = 0
+	attack_target = null
 	special_attack_kind = ""
+	special_attack_origin = global_position
 	home_position = global_position
 	patrol_target = home_position
 	rng.randomize()
@@ -78,16 +86,17 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 			max_health = 26 + level * 8
 			move_speed = 42.0 + level * 1.5
 			contact_damage = 7 + level
-			attack_range = 38.0
+			attack_range = 42.0
 			aggro_range = 175.0
-			attack_interval = 1.55
+			attack_interval = 1.65
 		"canopy_spider":
 			max_health = 30 + level * 8
-			move_speed = 72.0 + level * 1.8
+			move_speed = 64.0 + level * 1.6
 			contact_damage = 7 + level
-			attack_range = 43.0
-			aggro_range = 235.0
-			attack_interval = 1.25
+			attack_range = 158.0
+			aggro_range = 245.0
+			attack_interval = 1.85
+			is_ranged = true
 		"oak_treant":
 			max_health = 64 + level * 12
 			move_speed = 31.0 + level
@@ -99,9 +108,9 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 			max_health = 42 + level * 9
 			move_speed = 84.0 + level * 1.5
 			contact_damage = 9 + level
-			attack_range = 48.0
-			aggro_range = 235.0
-			attack_interval = 1.40
+			attack_range = 112.0
+			aggro_range = 255.0
+			attack_interval = 1.55
 		"goblin":
 			max_health = 36 + level * 8
 			move_speed = 54.0 + level * 2.0
@@ -118,11 +127,12 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 			attack_interval = 1.55
 		"skeleton":
 			max_health = 44 + level * 9
-			move_speed = 48.0 + level * 1.7
+			move_speed = 42.0 + level * 1.5
 			contact_damage = 8 + level
-			attack_range = 47.0
-			aggro_range = 220.0
-			attack_interval = 1.60
+			attack_range = 172.0
+			aggro_range = 255.0
+			attack_interval = 2.05
+			is_ranged = true
 		"golem":
 			max_health = 84 + level * 14
 			move_speed = 32.0 + level
@@ -323,6 +333,12 @@ func _physics_process(delta: float) -> void:
 		_play_state("idle")
 		return
 
+	_retarget_ally()
+	if target == null or not is_instance_valid(target):
+		velocity = Vector2.ZERO
+		_play_state("idle")
+		return
+
 	var to_player: Vector2 = target.global_position - global_position
 	var distance := to_player.length()
 	_face_direction(to_player)
@@ -361,7 +377,13 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if distance <= aggro_range:
-		if distance > attack_range:
+		if is_ranged and not is_stationary and distance < attack_range * 0.58:
+			current_state = "reposition"
+			velocity = -to_player.normalized() * move_speed * 0.78
+			move_and_slide()
+			_face_direction(-to_player)
+			_play_state("walk")
+		elif distance > attack_range:
 			if is_stationary:
 				velocity = Vector2.ZERO
 				current_state = "idle"
@@ -391,6 +413,8 @@ func _begin_attack() -> void:
 	current_state = "attack"
 	velocity = Vector2.ZERO
 	queue_redraw()
+	attack_target = target
+	attack_sequence_count += 1
 	active_attack_action = "attack"
 	special_attack_kind = ""
 	if creature_id == "knight" and sprite.sprite_frames != null:
@@ -402,49 +426,85 @@ func _begin_attack() -> void:
 	attack_timer = duration
 	var frame_hit_delay := quick_attack_hit_delay if active_attack_action == "attack_quick" else attack_hit_delay
 	attack_windup_timer = clampf(frame_hit_delay, 0.14, maxf(0.20, duration - 0.08))
+	special_attack_origin = global_position
+
+	# Distinct creature tactics: slimes splash, spiders and skeletons fire from range,
+	# stags charge through a marked lane, and treants strike the ground with roots.
+	if creature_id in ["moss_slime", "slime_green"] and attack_sequence_count % 3 == 0:
+		special_attack_kind = "slime_splash"
+		special_attack_position = attack_target.global_position
+		special_attack_radius = 62.0
+		special_attack_damage = contact_damage + 3
+		attack_timer = maxf(attack_timer, 1.05)
+		attack_windup_timer = maxf(attack_windup_timer, 0.52)
+	elif creature_id == "oak_treant" and attack_sequence_count % 2 == 0:
+		special_attack_kind = "root_burst"
+		special_attack_position = attack_target.global_position
+		special_attack_radius = 86.0
+		special_attack_damage = contact_damage + 5
+		attack_timer = maxf(attack_timer, 1.15)
+		attack_windup_timer = maxf(attack_windup_timer, 0.62)
+	elif creature_id == "grove_stag" and attack_sequence_count % 2 == 0:
+		special_attack_kind = "stag_charge"
+		special_attack_position = attack_target.global_position
+		special_attack_radius = 34.0
+		special_attack_damage = contact_damage + 5
+		attack_timer = maxf(attack_timer, 1.10)
+		attack_windup_timer = maxf(attack_windup_timer, 0.58)
+
 	if is_boss:
 		boss_attack_count += 1
-		if boss_attack_count % 3 == 0:
-			special_attack_position = target.global_position
+		var special_interval := 3 if boss_phase == 1 else 2
+		if boss_attack_count % special_interval == 0:
+			special_attack_position = attack_target.global_position
 			match creature_id:
 				"ruin_golem", "golem":
 					special_attack_kind = "stone_slam"
-					special_attack_radius = 98.0
-					special_attack_damage = contact_damage + 5
+					special_attack_radius = 98.0 + float(boss_phase - 1) * 18.0
+					special_attack_damage = contact_damage + 5 + (boss_phase - 1) * 5
 				"golem_magma":
 					special_attack_kind = "magma_burst"
-					special_attack_radius = 116.0
-					special_attack_damage = contact_damage + 7
+					special_attack_radius = 116.0 + float(boss_phase - 1) * 20.0
+					special_attack_damage = contact_damage + 7 + (boss_phase - 1) * 5
 				"orc_chieftain":
 					special_attack_kind = "chieftain_cleave"
-					special_attack_radius = 78.0
-					special_attack_damage = contact_damage + 4
+					special_attack_radius = 78.0 + float(boss_phase - 1) * 14.0
+					special_attack_damage = contact_damage + 4 + (boss_phase - 1) * 5
 			if special_attack_kind != "":
-				attack_timer = maxf(attack_timer, 1.20)
-				attack_windup_timer = maxf(attack_windup_timer, 0.72)
+				attack_timer = maxf(attack_timer, 1.24)
+				attack_windup_timer = maxf(attack_windup_timer, 0.72 if boss_phase < 3 else 0.66)
+
 	attack_cooldown = maxf(attack_interval, attack_timer + 0.20)
 	pending_attack = true
 	_play_state("attack")
 
 func _resolve_attack() -> void:
 	queue_redraw()
-	if target == null or not is_instance_valid(target) or not target.has_method("receive_damage"):
+	var victim := attack_target
+	if victim == null or not is_instance_valid(victim) or not victim.has_method("receive_damage"):
 		special_attack_kind = ""
 		return
 	if special_attack_kind != "":
-		var special_distance := target.global_position.distance_to(special_attack_position)
-		if special_distance <= special_attack_radius:
-			target.receive_damage(special_attack_damage)
+		for ally in get_tree().get_nodes_in_group("allied_units"):
+			if not is_instance_valid(ally) or not ally.has_method("receive_damage") or bool(ally.get("is_dead")):
+				continue
+			var distance := 0.0
+			if special_attack_kind == "stag_charge":
+				distance = _distance_to_segment(ally.global_position, special_attack_origin, special_attack_position)
+			else:
+				distance = ally.global_position.distance_to(special_attack_position)
+			if distance <= special_attack_radius:
+				ally.receive_damage(special_attack_damage)
 		_spawn_boss_impact()
 		special_attack_kind = ""
 		queue_redraw()
 		return
 	if is_ranged:
-		_launch_leaf_bolt(target)
+		_launch_creature_bolt(victim)
 		return
-	var distance := global_position.distance_to(target.global_position)
+	var distance := global_position.distance_to(victim.global_position)
 	if distance <= attack_range + 16.0:
-		target.receive_damage(contact_damage)
+		victim.receive_damage(contact_damage)
 
 func _spawn_boss_impact() -> void:
 	if get_parent() == null:
@@ -460,7 +520,7 @@ func _spawn_boss_impact() -> void:
 		points.append(Vector2(cos(angle), sin(angle)) * special_attack_radius)
 	var disc := Polygon2D.new()
 	disc.polygon = points
-	disc.color = Color(1.0, 0.23, 0.08, 0.30) if creature_id == "golem_magma" else Color(0.92, 0.67, 0.29, 0.26)
+	disc.color = Color(1.0, 0.23, 0.08, 0.30) if special_attack_kind == "magma_burst" else (Color(0.34, 0.82, 0.34, 0.27) if special_attack_kind == "root_burst" else (Color(0.52, 0.82, 0.94, 0.27) if special_attack_kind == "slime_splash" else Color(0.92, 0.67, 0.29, 0.26)))
 	burst.add_child(disc)
 	var tween := burst.create_tween()
 	burst.scale = Vector2.ONE * 0.72
@@ -468,29 +528,81 @@ func _spawn_boss_impact() -> void:
 	tween.parallel().tween_property(disc, "modulate:a", 0.0, 0.42)
 	tween.finished.connect(burst.queue_free)
 
-func _launch_leaf_bolt(victim: Node2D) -> void:
+func _launch_creature_bolt(victim: Node2D) -> void:
 	if get_parent() == null:
 		return
 	var destination := victim.global_position + Vector2(0, -18)
 	var bolt := Node2D.new()
-	bolt.name = "LeafBolt"
+	bolt.name = "WebBolt" if creature_id == "canopy_spider" else ("BoneBolt" if creature_id == "skeleton" else "LeafBolt")
 	bolt.z_index = 8
 	get_parent().add_child(bolt)
 	bolt.global_position = global_position + Vector2(0, -_clip_size.y * 0.35)
-	var leaf := Polygon2D.new()
-	leaf.polygon = PackedVector2Array([
-		Vector2(0, -8), Vector2(5, -1), Vector2(0, 8), Vector2(-5, 1)
-	])
-	leaf.color = Color(0.53, 0.91, 0.34)
-	bolt.add_child(leaf)
+
+	var projectile := Polygon2D.new()
+	if creature_id == "skeleton":
+		projectile.polygon = PackedVector2Array([Vector2(-9, -2), Vector2(9, 0), Vector2(-9, 2), Vector2(-5, 0)])
+		projectile.color = Color(0.88, 0.86, 0.73)
+	elif creature_id == "canopy_spider":
+		projectile.polygon = PackedVector2Array([Vector2(0, -9), Vector2(4, -3), Vector2(9, 0), Vector2(4, 3), Vector2(0, 9), Vector2(-4, 3), Vector2(-9, 0), Vector2(-4, -3)])
+		projectile.color = Color(0.66, 0.82, 0.94)
+	else:
+		projectile.polygon = PackedVector2Array([Vector2(0, -8), Vector2(5, -1), Vector2(0, 8), Vector2(-5, 1)])
+		projectile.color = Color(0.53, 0.91, 0.34)
+	bolt.add_child(projectile)
+
+	if creature_id == "canopy_spider":
+		var web_line := Line2D.new()
+		web_line.points = PackedVector2Array([Vector2(-7, -7), Vector2(7, 7), Vector2(-7, 7), Vector2(7, -7)])
+		web_line.width = 1.3
+		web_line.default_color = Color(0.88, 0.95, 1.0, 0.9)
+		bolt.add_child(web_line)
+
 	var tween := bolt.create_tween()
-	tween.tween_property(bolt, "global_position", destination, 0.42)
+	tween.tween_property(bolt, "global_position", destination, 0.48 if creature_id == "skeleton" else 0.42)
 	tween.finished.connect(func() -> void:
-		if is_instance_valid(victim) and victim.global_position.distance_to(destination) <= 44.0 and victim.has_method("receive_damage"):
+		if is_instance_valid(victim) and victim.global_position.distance_to(destination) <= 42.0 and victim.has_method("receive_damage"):
 			victim.receive_damage(contact_damage)
 		if is_instance_valid(bolt):
 			bolt.queue_free()
 	)
+
+func _retarget_ally() -> void:
+	var best_candidate: Node2D = null
+	var best_score := INF
+	var current_distance := INF
+	if target != null and is_instance_valid(target):
+		current_distance = global_position.distance_to(target.global_position)
+
+	for ally in get_tree().get_nodes_in_group("allied_units"):
+		if not is_instance_valid(ally) or not ally is Node2D:
+			continue
+		if bool(ally.get("is_dead")) or not ally.has_method("receive_damage"):
+			continue
+		var distance := global_position.distance_to(ally.global_position)
+		var score := distance
+		if ally.is_in_group("companions"):
+			if creature_id in ["goblin", "wolf", "bat", "canopy_spider"]:
+				score -= 12.0
+			else:
+				score += 24.0
+		if score < best_score:
+			best_score = score
+			best_candidate = ally as Node2D
+
+	if best_candidate == null:
+		return
+	if target == null or not is_instance_valid(target) or current_distance > aggro_range + 60.0:
+		target = best_candidate
+	elif best_candidate != target and best_score + 28.0 < current_distance:
+		target = best_candidate
+
+func _distance_to_segment(point: Vector2, segment_start: Vector2, segment_end: Vector2) -> float:
+	var segment := segment_end - segment_start
+	var length_squared := segment.length_squared()
+	if length_squared <= 0.001:
+		return point.distance_to(segment_start)
+	var weight := clampf((point - segment_start).dot(segment) / length_squared, 0.0, 1.0)
+	return point.distance_to(segment_start + segment * weight)
 
 func _patrol(delta: float) -> void:
 	if patrol_timer <= 0.0 or global_position.distance_to(patrol_target) < 9.0:
@@ -546,14 +658,37 @@ func take_damage(amount: int) -> void:
 		return
 	_spawn_damage_number(amount)
 	health = maxi(0, health - amount)
-	if is_boss and not is_enraged and health > 0 and float(health) / float(max_health) <= 0.40:
-		is_enraged = true
-		move_speed *= 1.18
-		contact_damage += 4
-		attack_interval = maxf(1.45, attack_interval * 0.82)
-		if sprite.sprite_frames != null:
-			sprite.modulate = Color(1.0, 0.72, 0.62)
-		queue_redraw()
+	if is_boss and health > 0:
+		var health_ratio := float(health) / float(max_health)
+		var next_phase := 1
+		if health_ratio <= 0.33:
+			next_phase = 3
+		elif health_ratio <= 0.66:
+			next_phase = 2
+		if next_phase > boss_phase:
+			var phase_steps := next_phase - boss_phase
+			boss_phase = next_phase
+			is_enraged = true
+			for _step in range(phase_steps):
+				move_speed *= 1.10
+				contact_damage += 3
+				attack_interval = maxf(1.35, attack_interval * 0.90)
+			if sprite.sprite_frames != null:
+				sprite.modulate = Color(1.0, 0.78, 0.60) if boss_phase == 2 else Color(1.0, 0.58, 0.48)
+			var phase_notice := Label.new()
+			phase_notice.text = "المرحلة %d" % boss_phase
+			phase_notice.position = Vector2(-34, -_clip_size.y * 0.9)
+			phase_notice.size = Vector2(68, 20)
+			phase_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			phase_notice.add_theme_font_size_override("font_size", 16)
+			phase_notice.add_theme_color_override("font_color", Color(1.0, 0.75, 0.36))
+			phase_notice.z_index = 13
+			add_child(phase_notice)
+			var notice_tween := create_tween()
+			notice_tween.tween_property(phase_notice, "position:y", phase_notice.position.y - 22.0, 0.75)
+			notice_tween.parallel().tween_property(phase_notice, "modulate:a", 0.0, 0.75)
+			notice_tween.finished.connect(phase_notice.queue_free)
+			queue_redraw()
 	if health <= 0:
 		is_dead = true
 		pending_attack = false
@@ -598,8 +733,12 @@ func _draw() -> void:
 		draw_arc(warning_position, 17.0, 0.0, TAU, 24, Color(1.0, 0.24, 0.16, 0.58), 2.0, true)
 	if pending_attack and special_attack_kind != "":
 		var special_local := to_local(special_attack_position)
-		var warning_color := Color(1.0, 0.20, 0.08, 0.20) if special_attack_kind == "magma_burst" else Color(1.0, 0.62, 0.18, 0.18)
-		draw_circle(special_local, special_attack_radius, warning_color)
-		draw_arc(special_local, special_attack_radius, 0.0, TAU, 48, Color(1.0, 0.28, 0.12, 0.90), 4.0, true)
+		var warning_color := Color(1.0, 0.20, 0.08, 0.20) if special_attack_kind == "magma_burst" else (Color(0.34, 0.88, 0.34, 0.20) if special_attack_kind == "root_burst" else Color(1.0, 0.62, 0.18, 0.18))
+		if special_attack_kind == "stag_charge":
+			draw_line(to_local(special_attack_origin), special_local, Color(1.0, 0.83, 0.30, 0.88), 8.0, true)
+			draw_arc(special_local, special_attack_radius, 0.0, TAU, 24, Color(1.0, 0.30, 0.12, 0.92), 3.0, true)
+		else:
+			draw_circle(special_local, special_attack_radius, warning_color)
+			draw_arc(special_local, special_attack_radius, 0.0, TAU, 48, Color(1.0, 0.28, 0.12, 0.90), 4.0, true)
 	if is_enraged:
 		draw_arc(Vector2.ZERO, 34.0, 0.0, TAU, 28, Color(1.0, 0.22, 0.12, 0.60), 2.0, true)

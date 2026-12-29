@@ -20,3 +20,13 @@ Visual asset integration validation:
 - Workers show pickaxes while mining.
 - Town building rows do not collide with fixed residential art; a free starter cottage remains.
 - Check decoration paths are optional and procedural fallback stays available.
+
+
+Combat AI and companion survivability:
+- Player and companion units register as allied combat targets.
+- Enemies can switch targets with hysteresis so they do not rapidly flick between the hero and escorts.
+- Companions take damage, display a health bar when wounded, and are removed from the saved troop count if defeated.
+- Spiders and skeletons use ranged projectiles and try to maintain distance.
+- Slimes, treants and stags receive distinct telegraphed special attacks.
+- Boss health thresholds activate three escalating phases; boss special attacks are more frequent and stronger at later phases.
+- Verify that projectiles can be dodged, melee attacks hit the selected target, and area attacks can damage nearby allies without damaging enemies.

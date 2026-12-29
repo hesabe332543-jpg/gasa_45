@@ -36,6 +36,8 @@ var invulnerability_timer := 0.0
 var is_dead := false
 
 func _ready() -> void:
+	add_to_group("player")
+	add_to_group("allied_units")
 	collision_layer = 2
 	collision_mask = 1
 	_build_animations()
