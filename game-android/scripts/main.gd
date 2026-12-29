@@ -58,6 +58,8 @@ var ore := 0
 var crystals := 0
 var stone := 0
 var armor_tier := 0
+var weapon_levels: Dictionary = {"sword": 1, "bow": 0, "spear": 0}
+var equipped_weapon := "sword"
 var village_buildings: Dictionary = {"house": 0, "lumbermill": 0, "quarry": 0, "smithy": 0, "guild": 0, "stone_mine": 0, "iron_mine": 0, "warehouse": 0, "barracks": 0, "market": 0, "walls": 0}
 var workers_by_job: Dictionary = {"lumbermill": 0, "quarry": 0, "stone_mine": 0, "iron_mine": 0}
 var production_timer := 0.0
@@ -776,8 +778,55 @@ func _spawn_visual_fx(effect_name: String, world_position: Vector2, frame_count:
 	effect.animation_finished.connect(effect.queue_free)
 	effect.play("play")
 
+func _weapon_range() -> float:
+	match equipped_weapon:
+		"bow": return 285.0
+		"spear": return 136.0
+	return 92.0
+
+func _weapon_damage() -> int:
+	var weapon_level := int(weapon_levels.get(equipped_weapon, 1))
+	match equipped_weapon:
+		"bow": return maxi(5, player.attack_power - 3 + maxi(0, weapon_level - 1) * 4)
+		"spear": return player.attack_power + 2 + maxi(0, weapon_level - 1) * 3
+	return player.attack_power + maxi(0, weapon_level - 1) * 3
+
+func _fire_player_arrow(enemy: AdventureEnemy, damage: int) -> void:
+	if world_root == null or not is_instance_valid(enemy) or enemy.is_dead:
+		return
+	var start_position := player.global_position
+	var end_position := enemy.global_position
+	var travel := end_position - start_position
+	if travel.length_squared() <= 0.001:
+		return
+	var arrow := Node2D.new()
+	arrow.name = "PlayerArrow"
+	arrow.z_index = 8
+	world_root.add_child(arrow)
+	arrow.global_position = start_position + travel.normalized() * 18.0
+	arrow.rotation = travel.angle()
+	var shaft := Line2D.new()
+	shaft.points = PackedVector2Array([Vector2(-9, 0), Vector2(8, 0)])
+	shaft.width = 2.3
+	shaft.default_color = Color(0.58, 0.37, 0.17)
+	arrow.add_child(shaft)
+	var head := Polygon2D.new()
+	head.polygon = PackedVector2Array([Vector2(12, 0), Vector2(5, -3.4), Vector2(5, 3.4)])
+	head.color = Color(0.87, 0.90, 0.94)
+	arrow.add_child(head)
+	var tween := arrow.create_tween()
+	var flight_time := clampf(travel.length() / 760.0, 0.12, 0.38)
+	tween.tween_property(arrow, "global_position", end_position, flight_time)
+	tween.finished.connect(func() -> void:
+		if is_instance_valid(enemy) and not enemy.is_dead and enemy.global_position.distance_to(end_position) <= 54.0:
+			_spawn_visual_fx("hit_spark", enemy.global_position, 5, 0.045, 1.08)
+			enemy.take_damage(damage)
+		if is_instance_valid(arrow):
+			arrow.queue_free()
+	)
+
 func _on_player_attack() -> void:
-	if player == null:
+	if player == null or not is_instance_valid(player):
 		return
 	var direction := Vector2.DOWN
 	match player.facing:
@@ -785,19 +834,26 @@ func _on_player_attack() -> void:
 		"left": direction = Vector2.LEFT
 		"right": direction = Vector2.RIGHT
 	var closest_enemy: AdventureEnemy = null
-	var closest_distance := 92.0
+	var closest_distance := _weapon_range()
 	for enemy in enemies:
 		if enemy == null or not is_instance_valid(enemy) or enemy.is_dead:
 			continue
 		var offset: Vector2 = enemy.global_position - player.global_position
 		var distance := offset.length()
-		if distance <= closest_distance and (offset.normalized().dot(direction) > -0.15):
+		var facing_dot := direction.dot(offset.normalized()) if distance > 0.001 else 1.0
+		var facing_limit := -0.05 if equipped_weapon == "bow" else 0.08
+		if distance <= closest_distance and facing_dot >= facing_limit:
 			closest_distance = distance
 			closest_enemy = enemy
-	if closest_enemy != null:
-		_spawn_visual_fx("slash", closest_enemy.global_position, 4, 0.055, 1.15)
-		_spawn_visual_fx("hit_spark", closest_enemy.global_position, 5, 0.045, 1.10)
-		closest_enemy.take_damage(player.attack_power)
+	if closest_enemy == null:
+		return
+	var damage := _weapon_damage()
+	if equipped_weapon == "bow":
+		_fire_player_arrow(closest_enemy, damage)
+		return
+	_spawn_visual_fx("slash", closest_enemy.global_position, 4, 0.055, 1.15 if equipped_weapon == "sword" else 1.28)
+	_spawn_visual_fx("hit_spark", closest_enemy.global_position, 5, 0.045, 1.10)
+	closest_enemy.take_damage(damage)
 
 func _on_companion_fallen(_companion_index: int) -> void:
 	soldiers = maxi(0, soldiers - 1)
@@ -1069,6 +1125,8 @@ func _show_panel(kind: String) -> void:
 			_add_skill_button(body, "dash", "الاندفاع", "سرعة مضاعفة لمدة قصيرة", 3, 1)
 			_add_ui_button(body, "تحسين المهارات", Callable(self, "_show_skills"), Vector2(0, 38))
 		"inventory":
+			body.add_child(_make_label("السلاح المجهز: %s — المستوى %d" % [_weapon_name(equipped_weapon), int(weapon_levels.get(equipped_weapon, 1))], 14, Color(1.0, 0.86, 0.52)))
+			body.add_child(_make_label("مدى الهجوم: %.0f — الضرر: %d" % [_weapon_range(), _weapon_damage()], 13, Color(0.82, 0.91, 1.0)))
 			body.add_child(_make_label("الدرع المجهز: " + _armor_name(armor_tier) + " | الدفاع الإضافي: %d" % (bonus_armor + _armor_defense_for_tier(armor_tier)), 14, Color(0.77, 0.92, 1.0)))
 			body.add_child(_make_label("جرعات الصحة: %d" % health_potions, 16, Color(1.0, 0.75, 0.68)))
 			_add_ui_button(body, "استخدم جرعة صحة", Callable(self, "_use_health_potion"), Vector2(0, 38))
@@ -1593,6 +1651,88 @@ func _armor_cost(tier: int) -> Dictionary:
 		3: return {"wood": 18, "stone": 16, "ore": 14, "crystals": 5, "gold": 260}
 	return {}
 
+func _weapon_name(weapon_id: String) -> String:
+	match weapon_id:
+		"sword": return "السيف"
+		"bow": return "القوس"
+		"spear": return "الرمح"
+	return "السلاح"
+
+func _weapon_cost(weapon_id: String, next_level: int) -> Dictionary:
+	match weapon_id:
+		"sword":
+			match next_level:
+				2: return {"wood": 10, "ore": 8, "gold": 75}
+				3: return {"wood": 16, "ore": 14, "crystals": 2, "gold": 155}
+		"bow":
+			match next_level:
+				1: return {"wood": 10, "ore": 4, "gold": 65}
+				2: return {"wood": 16, "ore": 9, "gold": 120}
+				3: return {"wood": 24, "ore": 15, "crystals": 2, "gold": 220}
+		"spear":
+			match next_level:
+				1: return {"wood": 7, "ore": 7, "gold": 70}
+				2: return {"wood": 12, "ore": 12, "gold": 135}
+				3: return {"wood": 20, "ore": 18, "crystals": 2, "gold": 235}
+	return {}
+
+func _add_weapon_actions(parent: VBoxContainer) -> void:
+	parent.add_child(_make_label("الأسلحة المملوكة: السيف %d | القوس %d | الرمح %d" % [
+		int(weapon_levels.get("sword", 1)),
+		int(weapon_levels.get("bow", 0)),
+		int(weapon_levels.get("spear", 0))
+	], 14, Color(0.85, 0.91, 1.0)))
+	parent.add_child(_make_label("السلاح المجهز: %s — قوته الحالية %d" % [_weapon_name(equipped_weapon), _weapon_damage()], 14, Color(1.0, 0.86, 0.52)))
+	for weapon_id in ["sword", "bow", "spear"]:
+		var current_level := int(weapon_levels.get(weapon_id, 0))
+		var next_level := 1 if current_level <= 0 else current_level + 1
+		var display_name := _weapon_name(weapon_id)
+		var cost := _weapon_cost(weapon_id, next_level)
+		if current_level < 3:
+			var action_name := "صناعة " + display_name if current_level == 0 else "ترقية " + display_name + " إلى المستوى %d" % next_level
+			var forge_button := _add_ui_button(parent, action_name + " — " + _cost_description(cost), Callable(self, "_forge_weapon").bind(weapon_id), Vector2(0, 46))
+			var smithy_required := next_level
+			forge_button.disabled = _building_level("smithy") < smithy_required or not _can_afford_cost(cost)
+			var reason := "تحتاج مستوى حدادة %d" % smithy_required if _building_level("smithy") < smithy_required else ("المواد غير كافية" if not _can_afford_cost(cost) else "متاح")
+			parent.add_child(_make_label(reason, 12, Color(0.75, 0.84, 0.75)))
+		if current_level > 0:
+			var equip_text := "مجهز حاليًا: " + display_name if equipped_weapon == weapon_id else "تجهيز " + display_name
+			var equip_button := _add_ui_button(parent, equip_text, Callable(self, "_equip_weapon").bind(weapon_id), Vector2(0, 38))
+			equip_button.disabled = equipped_weapon == weapon_id
+
+func _forge_weapon(weapon_id: String) -> void:
+	if weapon_id not in ["sword", "bow", "spear"]:
+		return
+	var current_level := int(weapon_levels.get(weapon_id, 0))
+	var next_level := 1 if current_level <= 0 else current_level + 1
+	if next_level > 3 or _building_level("smithy") < next_level:
+		_show_toast("طوّر الحدادة أولًا لفتح هذا المستوى")
+		return
+	var cost := _weapon_cost(weapon_id, next_level)
+	if not _can_afford_cost(cost):
+		_show_toast("المواد غير كافية لصناعة السلاح")
+		return
+	_pay_cost(cost)
+	weapon_levels[weapon_id] = next_level
+	equipped_weapon = weapon_id
+	_apply_player_stats()
+	_attach_equipment_visual()
+	_save_game(false)
+	_update_hud()
+	_show_panel("npc")
+	_show_toast("صنعت وجهزت %s — المستوى %d" % [_weapon_name(weapon_id), next_level])
+
+func _equip_weapon(weapon_id: String) -> void:
+	if weapon_id not in ["sword", "bow", "spear"] or int(weapon_levels.get(weapon_id, 0)) <= 0:
+		return
+	equipped_weapon = weapon_id
+	_apply_player_stats()
+	_attach_equipment_visual()
+	_save_game(false)
+	_update_hud()
+	_show_panel("npc")
+	_show_toast("تم تجهيز " + _weapon_name(weapon_id))
+
 func _add_armor_actions(parent: VBoxContainer) -> void:
 	parent.add_child(_make_label("الدرع الحالي: " + _armor_name(armor_tier) + " — الحدادة مستوى %d" % _building_level("smithy"), 14, Color(0.83, 0.91, 1.0)))
 	for tier in range(1, 4):
@@ -1628,6 +1768,7 @@ func _attach_equipment_visual() -> void:
 		visual.z_index = 5
 		player.add_child(visual)
 	visual.call("set_tier", armor_tier)
+	visual.call("set_weapon", equipped_weapon, int(weapon_levels.get(equipped_weapon, 1)))
 
 func _npc_title(npc_id: String) -> String:
 	match npc_id:
@@ -1694,6 +1835,7 @@ func _add_npc_dialogue_actions(parent: VBoxContainer) -> void:
 		"builder":
 			_npc_action_button(parent, "افتح مخططات البناء والتطوير", Callable(self, "_open_buildings_panel"))
 		"blacksmith":
+			_add_weapon_actions(parent)
 			_add_armor_actions(parent)
 	_npc_action_button(parent, "دفتر المهام", Callable(self, "_show_quest"))
 
@@ -1840,6 +1982,8 @@ func _new_game() -> void:
 	game_session_id += 1
 	bonus_attack = 0
 	bonus_armor = 0
+	weapon_levels = {"sword": 1, "bow": 0, "spear": 0}
+	equipped_weapon = "sword"
 	unlocked_skills = ["fireball"]
 	enemies_defeated = 0
 	bosses_defeated = 0
@@ -2123,6 +2267,8 @@ func _save_game(show_feedback: bool = true) -> void:
 		"ore": ore,
 		"crystals": crystals,
 		"armor_tier": armor_tier,
+		"weapon_levels": weapon_levels.duplicate(true),
+		"equipped_weapon": equipped_weapon,
 		"workers_by_job": workers_by_job.duplicate(true),
 		"production_timer": production_timer,
 		"soldiers": soldiers,
@@ -2179,6 +2325,15 @@ func _load_game() -> void:
 	bonus_attack = maxi(0, int(data.get("bonus_attack", 0)))
 	bonus_armor = maxi(0, int(data.get("bonus_armor", 0)))
 	armor_tier = clampi(int(data.get("armor_tier", 1 if bonus_armor > 0 else 0)), 0, 3)
+	var saved_weapon_levels: Dictionary = data.get("weapon_levels", {})
+	weapon_levels = {
+		"sword": clampi(int(saved_weapon_levels.get("sword", 1)), 1, 3),
+		"bow": clampi(int(saved_weapon_levels.get("bow", 0)), 0, 3),
+		"spear": clampi(int(saved_weapon_levels.get("spear", 0)), 0, 3)
+	}
+	equipped_weapon = String(data.get("equipped_weapon", "sword"))
+	if equipped_weapon not in ["sword", "bow", "spear"] or int(weapon_levels.get(equipped_weapon, 0)) <= 0:
+		equipped_weapon = "sword"
 	var saved_buildings: Dictionary = data.get("village_buildings", {})
 	village_buildings.clear()
 	for building_id in BUILDING_IDS:

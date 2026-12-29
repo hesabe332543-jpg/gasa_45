@@ -32,3 +32,11 @@ Combat AI and companion survivability:
 - Verify that projectiles can be dodged, melee attacks hit the selected target, and area attacks can damage nearby allies without damaging enemies.
 
 - Reacquire another valid ally target immediately when the previous target dies or leaves the scene.
+
+
+Weapon crafting and ranged combat:
+- Forge sword, bow, and spear up to three levels at the blacksmith.
+- Equip owned weapons and preserve selection/levels through save-load.
+- Sword remains a close attack; spear has extended melee reach; bow fires a moving arrow that can miss if the target dodges.
+- Bow and spear are shown on the hero using the existing voxel item atlas.
+- Confirm legacy saves without weapon fields load with the original level-one sword.
