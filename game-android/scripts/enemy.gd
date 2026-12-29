@@ -385,9 +385,15 @@ func _physics_process(delta: float) -> void:
 				_play_state("idle")
 			else:
 				current_state = "chase"
-				velocity = to_player.normalized() * move_speed
+				var chase_direction := to_player.normalized()
+				if creature_id == "goblin" and distance < aggro_range * 0.72:
+					var flank_side := Vector2(-chase_direction.y, chase_direction.x)
+					var flank_sign := 1.0 if get_instance_id() % 2 == 0 else -1.0
+					var flank_point := target.global_position + flank_side * flank_sign * 44.0
+					chase_direction = (flank_point - global_position).normalized()
+				velocity = chase_direction * move_speed
 				move_and_slide()
-				_face_direction(to_player)
+				_face_direction(chase_direction)
 				_play_state("walk")
 		elif attack_cooldown <= 0.0:
 			_begin_attack()
@@ -446,6 +452,27 @@ func _begin_attack() -> void:
 		special_attack_damage = contact_damage + 5
 		attack_timer = maxf(attack_timer, 1.10)
 		attack_windup_timer = maxf(attack_windup_timer, 0.58)
+	elif creature_id == "ghost" and attack_sequence_count % 2 == 0:
+		special_attack_kind = "ghost_blink"
+		special_attack_position = attack_target.global_position
+		special_attack_radius = 48.0
+		special_attack_damage = contact_damage + 7
+		attack_timer = maxf(attack_timer, 1.18)
+		attack_windup_timer = maxf(attack_windup_timer, 0.64)
+	elif creature_id == "bat" and attack_sequence_count % 2 == 0:
+		special_attack_kind = "bat_dive"
+		special_attack_position = attack_target.global_position
+		special_attack_radius = 42.0
+		special_attack_damage = contact_damage + 4
+		attack_timer = maxf(attack_timer, 1.02)
+		attack_windup_timer = maxf(attack_windup_timer, 0.48)
+	elif creature_id == "orc" and attack_sequence_count % 3 == 0:
+		special_attack_kind = "orc_sweep"
+		special_attack_position = attack_target.global_position
+		special_attack_radius = 62.0
+		special_attack_damage = contact_damage + 6
+		attack_timer = maxf(attack_timer, 1.20)
+		attack_windup_timer = maxf(attack_windup_timer, 0.70)
 
 	if is_boss:
 		boss_attack_count += 1
@@ -480,11 +507,15 @@ func _resolve_attack() -> void:
 		special_attack_kind = ""
 		return
 	if special_attack_kind != "":
+		if special_attack_kind == "ghost_blink":
+			var blink_direction := (special_attack_position - global_position).normalized()
+			if blink_direction.length_squared() > 0.001:
+				global_position = special_attack_position - blink_direction * 30.0
 		for ally in get_tree().get_nodes_in_group("allied_units"):
 			if not is_instance_valid(ally) or not ally.has_method("receive_damage") or bool(ally.get("is_dead")):
 				continue
 			var distance := 0.0
-			if special_attack_kind == "stag_charge":
+			if special_attack_kind in ["stag_charge", "bat_dive"]:
 				distance = _distance_to_segment(ally.global_position, special_attack_origin, special_attack_position)
 			else:
 				distance = ally.global_position.distance_to(special_attack_position)
@@ -515,7 +546,7 @@ func _spawn_boss_impact() -> void:
 		points.append(Vector2(cos(angle), sin(angle)) * special_attack_radius)
 	var disc := Polygon2D.new()
 	disc.polygon = points
-	disc.color = Color(1.0, 0.23, 0.08, 0.30) if special_attack_kind == "magma_burst" else (Color(0.34, 0.82, 0.34, 0.27) if special_attack_kind == "root_burst" else (Color(0.52, 0.82, 0.94, 0.27) if special_attack_kind == "slime_splash" else Color(0.92, 0.67, 0.29, 0.26)))
+	disc.color = Color(1.0, 0.23, 0.08, 0.30) if special_attack_kind == "magma_burst" else (Color(0.34, 0.82, 0.34, 0.27) if special_attack_kind == "root_burst" else (Color(0.60, 0.48, 1.0, 0.28) if special_attack_kind == "ghost_blink" else (Color(0.68, 0.78, 1.0, 0.28) if special_attack_kind == "bat_dive" else (Color(0.88, 0.54, 0.24, 0.30) if special_attack_kind == "orc_sweep" else (Color(0.52, 0.82, 0.94, 0.27) if special_attack_kind == "slime_splash" else Color(0.92, 0.67, 0.29, 0.26))))))
 	burst.add_child(disc)
 	var tween := burst.create_tween()
 	burst.scale = Vector2.ONE * 0.72
@@ -729,9 +760,10 @@ func _draw() -> void:
 		draw_arc(warning_position, 17.0, 0.0, TAU, 24, Color(1.0, 0.24, 0.16, 0.58), 2.0, true)
 	if pending_attack and special_attack_kind != "":
 		var special_local := to_local(special_attack_position)
-		var warning_color := Color(1.0, 0.20, 0.08, 0.20) if special_attack_kind == "magma_burst" else (Color(0.34, 0.88, 0.34, 0.20) if special_attack_kind == "root_burst" else Color(1.0, 0.62, 0.18, 0.18))
-		if special_attack_kind == "stag_charge":
-			draw_line(to_local(special_attack_origin), special_local, Color(1.0, 0.83, 0.30, 0.88), 8.0, true)
+		var warning_color := Color(1.0, 0.20, 0.08, 0.20) if special_attack_kind == "magma_burst" else (Color(0.34, 0.88, 0.34, 0.20) if special_attack_kind == "root_burst" else (Color(0.60, 0.48, 1.0, 0.20) if special_attack_kind == "ghost_blink" else (Color(0.68, 0.78, 1.0, 0.20) if special_attack_kind == "bat_dive" else Color(1.0, 0.62, 0.18, 0.18))))
+		if special_attack_kind in ["stag_charge", "bat_dive"]:
+			var line_color := Color(0.72, 0.62, 1.0, 0.88) if special_attack_kind == "bat_dive" else Color(1.0, 0.83, 0.30, 0.88)
+			draw_line(to_local(special_attack_origin), special_local, line_color, 8.0, true)
 			draw_arc(special_local, special_attack_radius, 0.0, TAU, 24, Color(1.0, 0.30, 0.12, 0.92), 3.0, true)
 		else:
 			draw_circle(special_local, special_attack_radius, warning_color)

@@ -53,3 +53,11 @@ Barracks soldier tactics:
 - Blacksmith dialogue and inventory display arrow ammunition count; crafting arrows is available without re-equipping the bow.
 
 - Bow attack uses a steady release pose and refuses to fire when the quiver is empty; HUD displays remaining arrows.
+
+
+Creature-specific tactics:
+- Goblins move to a side-flanking point when closing on the hero.
+- Ghosts teleport close to the marked target for a blink strike.
+- Bats perform a marked dive along a line and can be avoided.
+- Orcs use a slower, wider sweep attack.
+- Confirm all four special attacks telegraph their danger area and can damage allies without affecting hostile units.
