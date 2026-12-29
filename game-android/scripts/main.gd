@@ -1616,7 +1616,7 @@ func _spawn_battle_companions() -> void:
 	for index in range(mini(soldiers, 6)):
 		var companion: Node2D = COMPANION_SCRIPT.new()
 		companion.name = "GuildCompanion_" + str(index + 1)
-		companion.call("configure", player, index, 8 + level + _building_level("barracks"))
+		companion.call("configure", player, index, 8 + level + _building_level("barracks"), _building_level("barracks"))
 		companion.z_index = 4
 		companion.position = player.position + Vector2(-34 + index * 13, 38 + (index % 2) * 16)
 		companion.connect("fallen", Callable(self, "_on_companion_fallen"))

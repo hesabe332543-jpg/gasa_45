@@ -40,3 +40,10 @@ Weapon crafting and ranged combat:
 - Sword remains a close attack; spear has extended melee reach; bow fires a moving arrow that can miss if the target dodges.
 - Bow and spear are shown on the hero using the existing voxel item atlas.
 - Confirm legacy saves without weapon fields load with the original level-one sword.
+
+
+Barracks soldier tactics:
+- Barracks level is passed to every recruited companion and affects health, speed, attack interval, detection range, damage and damage reduction.
+- Soldiers prioritize enemies that threaten the leader and can focus bosses at higher barracks levels.
+- Companions step out of marked boss area attacks and stag charge lanes before the impact.
+- Verify casualty persistence and replacement recruitment still work after a soldier falls.
