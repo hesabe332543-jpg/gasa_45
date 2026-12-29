@@ -89,6 +89,13 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 			attack_range = 42.0
 			aggro_range = 175.0
 			attack_interval = 1.65
+		"slime_blue":
+			max_health = 48 + level * 10
+			move_speed = 38.0 + level
+			contact_damage = 10 + level
+			attack_range = 46.0
+			aggro_range = 215.0
+			attack_interval = 1.75
 		"canopy_spider":
 			max_health = 30 + level * 8
 			move_speed = 64.0 + level * 1.6
@@ -133,6 +140,42 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 			aggro_range = 255.0
 			attack_interval = 2.05
 			is_ranged = true
+		"mage_frost":
+			max_health = 62 + level * 11
+			move_speed = 36.0 + level
+			contact_damage = 12 + level
+			attack_range = 218.0
+			aggro_range = 350.0
+			attack_interval = 2.15
+			is_ranged = true
+		"scorpion_red":
+			max_health = 58 + level * 10
+			move_speed = 70.0 + level * 1.5
+			contact_damage = 11 + level
+			attack_range = 48.0
+			aggro_range = 265.0
+			attack_interval = 1.28
+		"mushroom_blue":
+			max_health = 50 + level * 9
+			move_speed = 36.0 + level
+			contact_damage = 10 + level
+			attack_range = 46.0
+			aggro_range = 220.0
+			attack_interval = 1.7
+		"hobgoblin":
+			max_health = 68 + level * 11
+			move_speed = 58.0 + level * 1.4
+			contact_damage = 12 + level
+			attack_range = 48.0
+			aggro_range = 255.0
+			attack_interval = 1.48
+		"mimic_gold":
+			max_health = 86 + level * 13
+			move_speed = 28.0 + level
+			contact_damage = 14 + level
+			attack_range = 58.0
+			aggro_range = 230.0
+			attack_interval = 1.9
 		"golem":
 			max_health = 84 + level * 14
 			move_speed = 32.0 + level
@@ -177,6 +220,13 @@ func configure(id: String, pack: String, player_target: Node2D, level: int = 1, 
 			attack_range = 52.0
 			aggro_range = 240.0
 			attack_interval = 1.80
+		"dark_knight":
+			max_health = 102 + level * 14
+			move_speed = 40.0 + level
+			contact_damage = 16 + level
+			attack_range = 58.0
+			aggro_range = 275.0
+			attack_interval = 1.95
 		"orc_chieftain":
 			max_health = 210 + level * 18
 			move_speed = 43.0 + level
@@ -431,7 +481,7 @@ func _begin_attack() -> void:
 
 	# Distinct creature tactics: slimes splash, spiders and skeletons fire from range,
 	# stags charge through a marked lane, and treants strike the ground with roots.
-	if creature_id in ["moss_slime", "slime_green"] and attack_sequence_count % 3 == 0:
+	if creature_id in ["moss_slime", "slime_green", "slime_blue"] and attack_sequence_count % 3 == 0:
 		special_attack_kind = "slime_splash"
 		special_attack_position = attack_target.global_position
 		special_attack_radius = 62.0
@@ -473,6 +523,13 @@ func _begin_attack() -> void:
 		special_attack_damage = contact_damage + 6
 		attack_timer = maxf(attack_timer, 1.20)
 		attack_windup_timer = maxf(attack_windup_timer, 0.70)
+	elif creature_id == "mage_frost" and attack_sequence_count % 2 == 0:
+		special_attack_kind = "frost_burst"
+		special_attack_position = attack_target.global_position
+		special_attack_radius = 88.0
+		special_attack_damage = contact_damage + 5
+		attack_timer = maxf(attack_timer, 1.18)
+		attack_windup_timer = maxf(attack_windup_timer, 0.72)
 
 	if is_boss:
 		boss_attack_count += 1
@@ -492,6 +549,10 @@ func _begin_attack() -> void:
 					special_attack_kind = "chieftain_cleave"
 					special_attack_radius = 78.0 + float(boss_phase - 1) * 14.0
 					special_attack_damage = contact_damage + 4 + (boss_phase - 1) * 5
+				"mage_frost", "dark_knight":
+					special_attack_kind = "frost_burst"
+					special_attack_radius = 112.0 + float(boss_phase - 1) * 16.0
+					special_attack_damage = contact_damage + 8 + (boss_phase - 1) * 6
 			if special_attack_kind != "":
 				attack_timer = maxf(attack_timer, 1.24)
 				attack_windup_timer = maxf(attack_windup_timer, 0.72 if boss_phase < 3 else 0.66)
@@ -546,7 +607,7 @@ func _spawn_boss_impact() -> void:
 		points.append(Vector2(cos(angle), sin(angle)) * special_attack_radius)
 	var disc := Polygon2D.new()
 	disc.polygon = points
-	disc.color = Color(1.0, 0.23, 0.08, 0.30) if special_attack_kind == "magma_burst" else (Color(0.34, 0.82, 0.34, 0.27) if special_attack_kind == "root_burst" else (Color(0.60, 0.48, 1.0, 0.28) if special_attack_kind == "ghost_blink" else (Color(0.68, 0.78, 1.0, 0.28) if special_attack_kind == "bat_dive" else (Color(0.88, 0.54, 0.24, 0.30) if special_attack_kind == "orc_sweep" else (Color(0.52, 0.82, 0.94, 0.27) if special_attack_kind == "slime_splash" else Color(0.92, 0.67, 0.29, 0.26))))))
+	disc.color = Color(0.34, 0.78, 1.0, 0.30) if special_attack_kind == "frost_burst" else (Color(1.0, 0.23, 0.08, 0.30) if special_attack_kind == "magma_burst" else (Color(0.34, 0.82, 0.34, 0.27) if special_attack_kind == "root_burst" else (Color(0.60, 0.48, 1.0, 0.28) if special_attack_kind == "ghost_blink" else (Color(0.68, 0.78, 1.0, 0.28) if special_attack_kind == "bat_dive" else (Color(0.88, 0.54, 0.24, 0.30) if special_attack_kind == "orc_sweep" else (Color(0.52, 0.82, 0.94, 0.27) if special_attack_kind == "slime_splash" else Color(0.92, 0.67, 0.29, 0.26)))))))
 	burst.add_child(disc)
 	var tween := burst.create_tween()
 	burst.scale = Vector2.ONE * 0.72
@@ -559,7 +620,7 @@ func _launch_creature_bolt(victim: Node2D) -> void:
 		return
 	var destination := victim.global_position + Vector2(0, -18)
 	var bolt := Node2D.new()
-	bolt.name = "WebBolt" if creature_id == "canopy_spider" else ("BoneBolt" if creature_id == "skeleton" else "LeafBolt")
+	bolt.name = "FrostBolt" if creature_id == "mage_frost" else ("WebBolt" if creature_id == "canopy_spider" else ("BoneBolt" if creature_id == "skeleton" else "LeafBolt"))
 	bolt.z_index = 8
 	get_parent().add_child(bolt)
 	bolt.global_position = global_position + Vector2(0, -_clip_size.y * 0.35)
@@ -568,6 +629,9 @@ func _launch_creature_bolt(victim: Node2D) -> void:
 	if creature_id == "skeleton":
 		projectile.polygon = PackedVector2Array([Vector2(-9, -2), Vector2(9, 0), Vector2(-9, 2), Vector2(-5, 0)])
 		projectile.color = Color(0.88, 0.86, 0.73)
+	elif creature_id == "mage_frost":
+		projectile.polygon = PackedVector2Array([Vector2(0, -10), Vector2(7, -4), Vector2(10, 0), Vector2(7, 4), Vector2(0, 10), Vector2(-7, 4), Vector2(-10, 0), Vector2(-7, -4)])
+		projectile.color = Color(0.45, 0.84, 1.0, 1.0)
 	elif creature_id == "canopy_spider":
 		projectile.polygon = PackedVector2Array([Vector2(0, -9), Vector2(4, -3), Vector2(9, 0), Vector2(4, 3), Vector2(0, 9), Vector2(-4, 3), Vector2(-9, 0), Vector2(-4, -3)])
 		projectile.color = Color(0.66, 0.82, 0.94)
@@ -760,7 +824,7 @@ func _draw() -> void:
 		draw_arc(warning_position, 17.0, 0.0, TAU, 24, Color(1.0, 0.24, 0.16, 0.58), 2.0, true)
 	if pending_attack and special_attack_kind != "":
 		var special_local := to_local(special_attack_position)
-		var warning_color := Color(1.0, 0.20, 0.08, 0.20) if special_attack_kind == "magma_burst" else (Color(0.34, 0.88, 0.34, 0.20) if special_attack_kind == "root_burst" else (Color(0.60, 0.48, 1.0, 0.20) if special_attack_kind == "ghost_blink" else (Color(0.68, 0.78, 1.0, 0.20) if special_attack_kind == "bat_dive" else Color(1.0, 0.62, 0.18, 0.18))))
+		var warning_color := Color(0.32, 0.76, 1.0, 0.24) if special_attack_kind == "frost_burst" else (Color(1.0, 0.20, 0.08, 0.20) if special_attack_kind == "magma_burst" else (Color(0.34, 0.88, 0.34, 0.20) if special_attack_kind == "root_burst" else (Color(0.60, 0.48, 1.0, 0.20) if special_attack_kind == "ghost_blink" else (Color(0.68, 0.78, 1.0, 0.20) if special_attack_kind == "bat_dive" else Color(1.0, 0.62, 0.18, 0.18)))))
 		if special_attack_kind in ["stag_charge", "bat_dive"]:
 			var line_color := Color(0.72, 0.62, 1.0, 0.88) if special_attack_kind == "bat_dive" else Color(1.0, 0.83, 0.30, 0.88)
 			draw_line(to_local(special_attack_origin), special_local, line_color, 8.0, true)

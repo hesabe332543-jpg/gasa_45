@@ -32,6 +32,7 @@ const TILE_SIZE := 32
 const NORMAL_RESPAWN_SECONDS := 150.0
 const BOSS_RESPAWN_SECONDS := 270.0
 const RESPAWN_SAFE_DISTANCE := 190.0
+const HIGHLANDS_QUEST_GOAL := 14
 
 var rng := RandomNumberGenerator.new()
 var world_root: Node2D
@@ -41,6 +42,7 @@ var current_area := "village"
 var portal_position := Vector2(1390, 820)
 var enemies_defeated := 0
 var bosses_defeated := 0
+var frost_region_unlocked := false
 var quest_goal := 12
 var dungeon_quest_goal := 16
 var has_save := false
@@ -131,8 +133,19 @@ func _process(delta: float) -> void:
 	if autosave_timer >= 30.0 and is_game_started:
 		autosave_timer = 0.0
 		_save_game(false)
-	var near_portal := current_area == "forest" and player.global_position.distance_to(portal_position) < 96.0
-	portal_button.visible = near_portal and enemies_defeated >= quest_goal and bosses_defeated >= 1 and modal_root == null
+	var near_portal := player.global_position.distance_to(portal_position) < 96.0
+	var portal_ready := false
+	match current_area:
+		"forest":
+			portal_button.text = "ادخل بوابة الزنزانة"
+			portal_ready = enemies_defeated >= quest_goal and bosses_defeated >= 1
+		"dungeon":
+			portal_button.text = "ادخل قمم الصقيع"
+			portal_ready = frost_region_unlocked
+		"highlands":
+			portal_button.text = "العودة إلى الزنزانة"
+			portal_ready = true
+	portal_button.visible = near_portal and portal_ready and modal_root == null
 	nearby_npc_id = ""
 	if current_area == "village" and modal_root == null:
 		var nearest_distance := 94.0
@@ -158,7 +171,12 @@ func _process(delta: float) -> void:
 	elif current_area == "forest":
 		quest_label.text = "الغابة: %d/%d حارسًا | الزعيم %d/1" % [mini(enemies_defeated, quest_goal), quest_goal, mini(bosses_defeated, 1)]
 	elif current_area == "dungeon":
-		quest_label.text = "زنزانة الحجر: %d/%d حارسًا | الزعماء %d/3" % [mini(enemies_defeated, dungeon_quest_goal), dungeon_quest_goal, mini(bosses_defeated, 3)]
+		if frost_region_unlocked:
+			quest_label.text = "زنزانة الحجر: بوابة قمم الصقيع فُتحت"
+		else:
+			quest_label.text = "زنزانة الحجر: %d/%d حارسًا | الزعماء %d/3" % [mini(enemies_defeated, dungeon_quest_goal), dungeon_quest_goal, mini(bosses_defeated, 3)]
+	elif current_area == "highlands":
+		quest_label.text = "قمم الصقيع: %d/%d حارسًا | الزعماء %d/2" % [mini(enemies_defeated, HIGHLANDS_QUEST_GOAL), HIGHLANDS_QUEST_GOAL, mini(bosses_defeated, 2)]
 	_update_hud()
 
 func _build_area(area_name: String, reset_player: bool) -> void:
@@ -179,7 +197,7 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 	world_root.name = "World_" + area_name
 	add_child(world_root)
 
-	var pack_name := "voxel-dungeon" if area_name == "dungeon" else "voxel-forest-ruins"
+	var pack_name := "voxel-dungeon" if area_name in ["dungeon", "highlands"] else "voxel-forest-ruins"
 	var tile_set := _make_tile_set(pack_name)
 	var floor_layer := TileMapLayer.new()
 	floor_layer.name = "Ground"
@@ -192,6 +210,9 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 	wall_layer.tile_set = tile_set
 	wall_layer.z_index = 2
 	world_root.add_child(wall_layer)
+	if area_name == "highlands":
+		floor_layer.modulate = Color(0.74, 0.88, 1.0, 1.0)
+		wall_layer.modulate = Color(0.68, 0.82, 0.98, 1.0)
 
 	_paint_map(floor_layer, wall_layer, area_name)
 	_add_world_collisions(area_name)
@@ -235,7 +256,7 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		_spawn_enemy("canopy_spider", "voxel-forest-ruins", Vector2(980, 250), 2)
 		portal_position = Vector2(1390, 820)
 		_add_portal_marker(portal_position, "بوابة الزنزانة")
-	else:
+	elif area_name == "dungeon":
 		_add_dungeon_props()
 		_spawn_world_trap(Vector2(880, 528), 2)
 		_spawn_world_trap(Vector2(520, 360), 1)
@@ -256,7 +277,33 @@ func _build_area(area_name: String, reset_player: bool) -> void:
 		_spawn_enemy("bat", "voxel-dungeon", Vector2(1050, 300), 2)
 		_spawn_enemy("orc", "voxel-dungeon", Vector2(850, 950), 3)
 		_spawn_enemy("knight", "voxel-dungeon", Vector2(1320, 520), 3)
-		_add_portal_marker(Vector2(150, 790), "العودة")
+		_add_portal_marker(Vector2(150, 790), "العودة إلى القرية")
+		portal_position = Vector2(1390, 920)
+		_add_portal_marker(portal_position, "بوابة قمم الصقيع")
+	else:
+		_add_frostland_props()
+		_spawn_world_trap(Vector2(860, 510), 3)
+		_spawn_world_trap(Vector2(1080, 780), 3)
+		_spawn_enemy("slime_blue", "voxel-dungeon", Vector2(520, 620), 5)
+		_spawn_enemy("scorpion_red", "voxel-dungeon", Vector2(720, 470), 5)
+		_spawn_enemy("mushroom_blue", "voxel-dungeon", Vector2(960, 440), 5)
+		_spawn_enemy("mage_frost", "voxel-dungeon", Vector2(1160, 610), 6)
+		_spawn_enemy("hobgoblin", "voxel-dungeon", Vector2(730, 830), 6)
+		_spawn_enemy("dark_knight", "voxel-dungeon", Vector2(1370, 480), 7)
+		_spawn_enemy("mimic_gold", "voxel-dungeon", Vector2(440, 330), 6)
+		_spawn_enemy("scorpion_red", "voxel-dungeon", Vector2(1020, 920), 6)
+		_spawn_enemy("slime_blue", "voxel-dungeon", Vector2(1230, 820), 6)
+		_spawn_enemy("mushroom_blue", "voxel-dungeon", Vector2(820, 300), 6)
+		_spawn_enemy("mage_frost", "voxel-dungeon", Vector2(1320, 270), 6)
+		_spawn_enemy("hobgoblin", "voxel-dungeon", Vector2(560, 900), 6)
+		_spawn_enemy("mimic_gold", "voxel-dungeon", Vector2(900, 700), 6)
+		_spawn_enemy("scorpion_red", "voxel-dungeon", Vector2(1100, 340), 6)
+		_spawn_enemy("slime_blue", "voxel-dungeon", Vector2(390, 520), 5)
+		_spawn_enemy("mushroom_blue", "voxel-dungeon", Vector2(1210, 560), 6)
+		_spawn_enemy("mage_frost", "voxel-dungeon", Vector2(1400, 330), 8, true)
+		_spawn_enemy("dark_knight", "voxel-dungeon", Vector2(1400, 830), 9, true)
+		portal_position = Vector2(180, 790)
+		_add_portal_marker(portal_position, "العودة إلى زنزانة الحجر")
 	_spawn_world_resources(area_name)
 	if area_name != "village":
 		_spawn_battle_companions()
@@ -298,6 +345,8 @@ func _paint_map(floor_layer: TileMapLayer, wall_layer: TileMapLayer, area_name: 
 					floor_id = rng.randi_range(0, 15)
 				if area_name == "dungeon":
 					floor_id = rng.randi_range(0, 15) if rng.randf() < 0.68 else rng.randi_range(16, 31)
+				elif area_name == "highlands":
+					floor_id = rng.randi_range(0, 15) if rng.randf() < 0.48 else rng.randi_range(16, 31)
 			_set_tile(floor_layer, x, y, floor_id)
 
 	# A small pond and mossy pools give the outdoor area visual variation.
@@ -308,6 +357,13 @@ func _paint_map(floor_layer: TileMapLayer, wall_layer: TileMapLayer, area_name: 
 	elif area_name == "dungeon":
 		for y in range(18, 21):
 			for x in range(22, 26):
+				_set_tile(floor_layer, x, y, 280 + rng.randi_range(0, 3))
+	elif area_name == "highlands":
+		for y in range(6, 10):
+			for x in range(27, 32):
+				_set_tile(floor_layer, x, y, 280 + rng.randi_range(0, 3))
+		for y in range(21, 24):
+			for x in range(7, 11):
 				_set_tile(floor_layer, x, y, 280 + rng.randi_range(0, 3))
 
 	# Outer ruined wall.
@@ -469,6 +525,37 @@ func _add_npc(file_name: String, world_position: Vector2, title: String, cell_si
 func _add_dungeon_props() -> void:
 	_add_npc("Mage4_without_shadow.png", Vector2(250, 600), "روح الدليل", Vector2(64, 52), 1.2)
 
+func _add_frostland_props() -> void:
+	var atlas_path := "res://assets/world-packs/voxel-dungeon/props/atlas.png"
+	if not ResourceLoader.exists(atlas_path):
+		return
+	var props_atlas := load(atlas_path) as Texture2D
+	if props_atlas == null:
+		return
+	for point in [Vector2(390, 420), Vector2(610, 260), Vector2(980, 760), Vector2(1240, 620), Vector2(1320, 930), Vector2(500, 900)]:
+		var crystal_texture := AtlasTexture.new()
+		crystal_texture.atlas = props_atlas
+		crystal_texture.region = Rect2(0, 1408, 64, 64)
+		var crystal := Sprite2D.new()
+		crystal.texture = crystal_texture
+		crystal.position = point
+		crystal.scale = Vector2.ONE * 1.25
+		crystal.modulate = Color(0.68, 0.88, 1.0, 1.0)
+		crystal.z_index = 2
+		crystal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		world_root.add_child(crystal)
+	var altar_texture := AtlasTexture.new()
+	altar_texture.atlas = props_atlas
+	altar_texture.region = Rect2(0, 512, 64, 64)
+	var altar := Sprite2D.new()
+	altar.texture = altar_texture
+	altar.position = Vector2(760, 510)
+	altar.scale = Vector2.ONE * 1.35
+	altar.modulate = Color(0.66, 0.86, 1.0, 1.0)
+	altar.z_index = 2
+	altar.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	world_root.add_child(altar)
+
 func _add_portal_marker(world_position: Vector2, title: String) -> void:
 	var marker := Node2D.new()
 	marker.position = world_position
@@ -543,6 +630,18 @@ func _spawn_world_resources(area_name: String) -> void:
 		_spawn_pickup("health_potion", 1, Vector2(650, 740), 150.0)
 		_spawn_pickup("mana_potion", 1, Vector2(1060, 420), 150.0)
 		_spawn_pickup("chest", 65, Vector2(1430, 930))
+	elif area_name == "highlands":
+		_spawn_pickup("crystals", 3, Vector2(520, 350), 125.0)
+		_spawn_pickup("crystals", 2, Vector2(1040, 820), 125.0)
+		_spawn_pickup("ore", 3, Vector2(700, 900), 115.0)
+		_spawn_pickup("ore", 2, Vector2(1280, 500), 115.0)
+		_spawn_pickup("herbs", 2, Vector2(430, 750), 80.0)
+		_spawn_pickup("herbs", 3, Vector2(900, 300), 80.0)
+		_spawn_pickup("stone", 4, Vector2(1120, 920), 110.0)
+		_spawn_pickup("stone", 3, Vector2(760, 460), 110.0)
+		_spawn_pickup("health_potion", 1, Vector2(350, 520), 160.0)
+		_spawn_pickup("mana_potion", 1, Vector2(1160, 720), 160.0)
+		_spawn_pickup("chest", 150, Vector2(1460, 420))
 	else:
 		_spawn_pickup("ore", 3, Vector2(480, 850), 110.0)
 		_spawn_pickup("ore", 2, Vector2(850, 850), 110.0)
@@ -619,6 +718,9 @@ func _on_enemy_defeated(gold_reward: int, xp_reward: int, death_position: Vector
 		enemies_defeated += 1
 		if boss:
 			bosses_defeated += 1
+		if area_name == "dungeon" and enemies_defeated >= dungeon_quest_goal and bosses_defeated >= 3 and not frost_region_unlocked:
+			frost_region_unlocked = true
+			_show_toast("انفتحت البوابة القديمة! قمم الصقيع أصبحت متاحة")
 	_spawn_pickup("gold", gold_reward, death_position + Vector2(0, -18))
 	var loot_message := _drop_resources(creature_id, death_position)
 	if boss:
@@ -683,6 +785,23 @@ func _drop_resources(creature_id: String, death_position: Vector2) -> String:
 			drops["stone"] = rng.randi_range(5, 8)
 			drops["ore"] = rng.randi_range(5, 8)
 			drops["crystals"] = rng.randi_range(3, 5)
+		"slime_blue":
+			drops["crystals"] = rng.randi_range(2, 3)
+			drops["herbs"] = 1
+		"scorpion_red", "hobgoblin":
+			drops["ore"] = rng.randi_range(2, 4)
+		"mushroom_blue":
+			drops["herbs"] = rng.randi_range(2, 3)
+			drops["crystals"] = 1
+		"mimic_gold":
+			drops["gold"] = rng.randi_range(24, 42)
+			drops["crystals"] = rng.randi_range(2, 4)
+		"mage_frost":
+			drops["crystals"] = rng.randi_range(3, 5)
+			drops["herbs"] = rng.randi_range(1, 2)
+		"dark_knight":
+			drops["ore"] = rng.randi_range(4, 6)
+			drops["crystals"] = rng.randi_range(2, 4)
 	if rng.randf() < 0.12:
 		drops["health_potion"] = 1
 	if rng.randf() < 0.10:
@@ -1993,6 +2112,7 @@ func _new_game() -> void:
 	production_timer = 0.0
 	soldiers = 0
 	guild_rune_owned = false
+	frost_region_unlocked = false
 	pending_respawns.clear()
 	game_session_id += 1
 	bonus_attack = 0
@@ -2024,11 +2144,28 @@ func _continue_game() -> void:
 	is_game_started = true
 
 func _enter_portal() -> void:
-	if current_area != "forest" or enemies_defeated < quest_goal or bosses_defeated < 1:
+	if current_area == "forest":
+		if enemies_defeated < quest_goal or bosses_defeated < 1:
+			return
+		enemies_defeated = 0
+		bosses_defeated = 0
+		_build_area("dungeon", false)
+		if player != null:
+			player.position = Vector2(180, 790)
+	elif current_area == "dungeon":
+		if not frost_region_unlocked:
+			return
+		enemies_defeated = 0
+		bosses_defeated = 0
+		_build_area("highlands", false)
+		if player != null:
+			player.position = Vector2(280, 790)
+	elif current_area == "highlands":
+		_build_area("dungeon", false)
+		if player != null:
+			player.position = Vector2(1320, 850)
+	else:
 		return
-	enemies_defeated = 0
-	bosses_defeated = 0
-	_build_area("dungeon", false)
 	_close_panel()
 	_save_game()
 
@@ -2312,6 +2449,7 @@ func _save_game(show_feedback: bool = true) -> void:
 		"current_area": current_area,
 		"enemies_defeated": enemies_defeated,
 		"bosses_defeated": bosses_defeated,
+		"frost_region_unlocked": frost_region_unlocked,
 		"side_quests_accepted": side_quests_accepted,
 		"side_quests_claimed": side_quests_claimed,
 		"side_quest_kills": side_quest_kills,
@@ -2386,7 +2524,8 @@ func _load_game() -> void:
 	if not unlocked_skills.has("fireball"):
 		unlocked_skills.append("fireball")
 	current_area = String(data.get("current_area", "village"))
-	if current_area not in ["village", "forest", "dungeon"]:
+	frost_region_unlocked = bool(data.get("frost_region_unlocked", false))
+	if current_area not in ["village", "forest", "dungeon", "highlands"]:
 		current_area = "village"
 	side_quests_accepted.clear()
 	for quest_id in data.get("side_quests_accepted", []):
