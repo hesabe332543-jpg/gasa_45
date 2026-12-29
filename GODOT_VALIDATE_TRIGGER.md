@@ -116,3 +116,6 @@ Final UI consistency checks:
 - Character panel and settlement dialogue describe staged residents, not a fully populated starting town.
 - Construction redraws the village once per upgrade; NPC identities remain unique.
 - Quest journal includes forest, dungeon and Frost Highlands milestones.
+
+
+Documentation consistency check: README must state that a new game starts with no built house; old saves remain intact and the player builds the first house from collected materials.
