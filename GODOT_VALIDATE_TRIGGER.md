@@ -61,3 +61,5 @@ Creature-specific tactics:
 - Bats perform a marked dive along a line and can be avoided.
 - Orcs use a slower, wider sweep attack.
 - Confirm all four special attacks telegraph their danger area and can damage allies without affecting hostile units.
+
+- Confirm bat and stag line-dash evasions use nearest-point escape vectors; ghost blink ends behind the marked target.

@@ -510,7 +510,7 @@ func _resolve_attack() -> void:
 		if special_attack_kind == "ghost_blink":
 			var blink_direction := (special_attack_position - global_position).normalized()
 			if blink_direction.length_squared() > 0.001:
-				global_position = special_attack_position - blink_direction * 30.0
+				global_position = special_attack_position + blink_direction * 30.0
 		for ally in get_tree().get_nodes_in_group("allied_units"):
 			if not is_instance_valid(ally) or not ally.has_method("receive_damage") or bool(ally.get("is_dead")):
 				continue
