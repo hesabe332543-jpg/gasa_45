@@ -108,3 +108,11 @@ Final clean-camp layout follow-up:
 
 
 Service-row clearance: place the barracks captain in the existing lower NPC row, leaving clearance from the eastern palisade and the blacksmith nameplate.
+
+
+
+
+Final UI consistency checks:
+- Character panel and settlement dialogue describe staged residents, not a fully populated starting town.
+- Construction redraws the village once per upgrade; NPC identities remain unique.
+- Quest journal includes forest, dungeon and Frost Highlands milestones.

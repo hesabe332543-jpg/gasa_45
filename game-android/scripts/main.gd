@@ -1326,11 +1326,12 @@ func _show_panel(kind: String) -> void:
 			body.add_child(_make_label("الدفاع: %d" % (bonus_armor + _armor_defense_for_tier(armor_tier)), 15, Color(0.92, 0.92, 0.84)))
 			body.add_child(_make_label("الدرع المرئي: " + _armor_name(armor_tier), 14, Color(0.77, 0.92, 1.0)))
 			body.add_child(_make_label("الحياة القصوى: %d" % (150 + (level - 1) * 12), 15, Color(1.0, 0.75, 0.68)))
-			body.add_child(_make_label("في القرية تاجر ومعلمة سحر ومعالجة ودليل وحارس ومغامران. اقترب منهم واضغط تحدث.", 14, Color(0.75, 0.9, 0.77)))
+			body.add_child(_make_label("يظهر السكان والتجار والحراس تدريجيًا بعد بناء المنازل والمرافق. ابدأ بالدليل وبنّاء المخيم.", 14, Color(0.75, 0.9, 0.77)))
 			_add_ui_button(body, "افتح المهارات", Callable(self, "_show_skills"), Vector2(0, 42))
 		"quest":
 			body.add_child(_make_label("الغابة: اهزم %d حارسًا وزعيم الأطلال، ثم افتح البوابة." % quest_goal, 16, Color(0.84, 0.95, 0.78)))
-			body.add_child(_make_label("الزنزانة: اهزم جميع الحراس الـ%d، ويجب هزيمة الزعماء الثلاثة." % dungeon_quest_goal, 14, Color(0.77, 0.85, 0.92)))
+			body.add_child(_make_label("الزنزانة: اهزم جميع الحراس الـ%d والزعماء الثلاثة، ثم افتح قمم الصقيع." % dungeon_quest_goal, 14, Color(0.77, 0.85, 0.92)))
+			body.add_child(_make_label("قمم الصقيع: اهزم %d حارسًا وزعيمين." % HIGHLANDS_QUEST_GOAL, 13, Color(0.68, 0.86, 1.0)))
 			body.add_child(_make_label("مهام السكان: الصيد %d/5 | الأعشاب %d/4 | الخام %d/5" % [side_quest_kills, side_quest_herbs, side_quest_ore], 14, Color(0.97, 0.84, 0.59)))
 			body.add_child(_make_label("المهام المقبولة: " + (", ".join(side_quests_accepted) if not side_quests_accepted.is_empty() else "لا توجد"), 13, Color(0.78, 0.88, 0.79)))
 			_add_ui_button(body, "المتابعة", Callable(self, "_close_panel"), Vector2(0, 44))
@@ -1661,9 +1662,10 @@ func _build_or_upgrade_building(building_id: String) -> void:
 			_add_solid_rect(plot_position + Vector2(0, -10), Vector2(112, 58))
 		else:
 			_add_fortification_collisions()
-	_refresh_village_buildings()
 	if current_area == "village":
 		_add_village_architecture()
+	else:
+		_refresh_village_buildings()
 	if building_id == "house":
 		if next_level == 1:
 			_ensure_service_npc("merchant", "Mage1_without_shadow.png", Vector2(300, 680), "التاجر الحكيم", Vector2(64, 52), 1.25)
@@ -2181,7 +2183,7 @@ func _panel_subtitle(kind: String) -> String:
 		"skills": return "افتح المهارات باستخدام نقاط التطور التي تكسبها عند رفع المستوى."
 		"inventory": return "استخدم الجرعات أثناء الرحلة لاستعادة الصحة والمانا."
 		"settings": return "احفظ تقدمك وأوقف الأصوات أو أعد إلى القائمة."
-		"character": return "السحرة الأربعة والمقاتل والمواطن من صورك موجودون في القرية."
+		"character": return "يظهر السكان والتجار والحراس تدريجيًا مع بناء البيوت والمرافق."
 		"quest": return "تابع مهام الغابة والزنزانة وقمم الصقيع والمهام الجانبية التي يعطيك إياها السكان."
 		"buildings": return "كل مخطط يستهلك الخشب والحجر وخام الحديد والذهب. الترقية تغيّر المبنى وتزيد فائدته."
 		"npc": return _npc_dialogue(active_npc_id)
